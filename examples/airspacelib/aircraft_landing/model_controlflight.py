@@ -86,7 +86,7 @@ class ControlFlight(Function):
         """Overall behavior of the controoler."""
         # convert NED to x=E, y=N, z=Up
         self.convert_dofs_to_traj()
-        if self.m.has_fault("false_abort"):
+        if self.m.has_fault("false_abort") or self.alert.s.obstacle_present:
             self.m.mode="abort"
         if self.m.mode == 'descend':
             self.descend_to_runway()

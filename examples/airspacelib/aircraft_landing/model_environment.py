@@ -20,7 +20,7 @@ import json, re
 
 import numpy as np
 from pyproj import Transformer
-from shapely import from_geojson, distance, intersects
+from shapely import from_geojson, distance, intersects, Point
 from shapely.ops import transform
 
 from fmdtools.define.object.geom import GeomJSON, GeomJSONParameter, GeomParameter, GeomPoint
@@ -177,10 +177,18 @@ class MoffettField(GeomArchitecture):
         """
         way_area = self.geoms[way].get_shape('edge')
         if self.p.obstacle.exists:
-            obstacle_area = self.geoms[obstacle].get_shape('shape')
+            obstacle_area = self.geoms[obstacle].get_shape(shape)
             return intersects(way_area, obstacle_area), distance(way_area, obstacle_area)
         else:
             return np.False_, np.nan
+
+    def obstacle_on_pt(self, pt, obstacle='obstacle', shape='envelope'):
+        if self.p.obstacle.exists:
+            obstacle_area = self.geoms[obstacle].get_shape(shape)
+            pts = Point(*pt)
+            return intersects(pts, obstacle_area), distance(pts, obstacle_area)
+        else:
+            return False, np.nan
 
 
 # from feature collection
@@ -227,3 +235,5 @@ if __name__ == "__main__":
     mf.show_obstacle()
 
     ae = AirportEnvironment(ga={'p': {'obstacle': {'exists': True}}})
+    mf.obstacle_on_pt([1,3])
+    mf.obstacle_on_pt(mf.p.obstacle.coordinates)

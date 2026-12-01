@@ -45,7 +45,7 @@ class AircraftLanding(FunctionArchitecture):
     default_t = {'force_locals': False}
 
     def init_architecture(self, **kwargs):
-        self.add_flow('environment', AirportEnvironment, p=self.p.environment)
+        self.add_flow('environment', AirportEnvironment, ga=dict(p=self.p.environment))
         self.add_flow('controls', ControlsFlow)
         self.add_flow('aircraft_dofs', AircraftDOFs)
         self.add_flow('aircraft_trajectory', Trajectory3)
@@ -92,7 +92,14 @@ if __name__ == "__main__":
     ap = AircraftLanding()
     ap.as_modelgraph().draw(pos=pos)
 
-    result, hist = propagate.one_fault(ap, 'control_flight', "false_abort", time=48)
+    # result, hist = propagate.one_fault(ap, 'control_flight', "false_abort", time=48)
+    # result, hist = propagate.one_fault(ap, 'alert_pilot', "positive", time=48)
+
+    ap = AircraftLanding(p={'environment': {'obstacle': {'exists': True}}})
+    result, hist = propagate.one_fault(ap, 'alert_pilot', "negative", time=0)
+    hist.plot_trajectories('flows.aircraft_trajectory.s.x', 'flows.aircraft_trajectory.s.y')
+
+    # hist.faulty.fxns.aviate.m.faults.crash
 
     fig, ax = ap.flows['environment'].ga.show_infrastructure(overlay_labels=False,
                                                              title="Moffett Field Landing/Approach",
@@ -108,6 +115,7 @@ if __name__ == "__main__":
     hist.plot_line('flows.aircraft_trajectory.s.z',
                    'flows.aircraft_trajectory.s.distance',
                    'fxns.control_flight.m.mode',
+                   'fxns.aviate.i.landed',
                    'flows.controls.s.elevator',
                    'flows.controls.s.throttle',
                    'flows.controls.s.brakes',
@@ -116,7 +124,8 @@ if __name__ == "__main__":
                    'flows.aircraft_dofs.s.u',
                    'flows.aircraft_dofs.s.theta',
                    'flows.controls.s.elevator',
-                   'flows.controls.s.flaps')
+                   'flows.controls.s.flaps',
+                   'flows.alert.s.obstacle_present')
 
     # result, hist = propagate.nominal(ap)
     fig, ax = ap.flows['environment'].ga.show_as_one_color(figsize=(5,5), z=True, legend=True,)
