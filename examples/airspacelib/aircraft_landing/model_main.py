@@ -49,9 +49,18 @@ class AircraftLanding(FunctionArchitecture):
         self.add_flow('aircraft_dofs', AircraftDOFs)
         self.add_flow('aircraft_trajectory', Trajectory3)
 
-        self.add_fxn('aviate', Aviate, 'controls', 'aircraft_dofs', 'aircraft_trajectory', p=self.p.aircraft)
+        self.add_fxn('aviate', Aviate, 'controls', 'aircraft_dofs', 'aircraft_trajectory', 'environment', p=self.p.aircraft)
         self.add_fxn('control_flight', ControlFlight, 'controls', 'aircraft_dofs', 'aircraft_trajectory', 'environment', p=self.p.controls)
         self.add_fxn('modify_environment', ModifyEnvironment, 'environment')
+
+
+pos = {'aircraftlanding.flows.environment': [0.74, 0.34],
+       'aircraftlanding.flows.controls': [-0.79, 0.08],
+       'aircraftlanding.flows.aircraft_dofs': [-0.32, -0.11],
+       'aircraftlanding.flows.aircraft_trajectory': [0.29, -0.39],
+       'aircraftlanding.fxns.aviate': [-0.6, -0.66],
+       'aircraftlanding.fxns.control_flight': [-0.24, 0.36],
+       'aircraftlanding.fxns.modify_environment': [0.74, 0.79]}
 
 
 if __name__ == "__main__":
@@ -74,6 +83,8 @@ if __name__ == "__main__":
     fig, ax = ap.h.plot_trajectories('flows.aircraft_trajectory.s.x', 'flows.aircraft_trajectory.s.y', 'flows.aircraft_trajectory.s.z', fig=fig, ax=ax, time_groups=['nominal'], time_ticks=20.0, legend=False)
     """
     ap = AircraftLanding()
+    ap.as_modelgraph().draw(pos=pos)
+
     result, hist = propagate.one_fault(ap, 'control_flight', "false_abort", time=48)
 
     fig, ax = ap.flows['environment'].ga.show_infrastructure(overlay_labels=False,
