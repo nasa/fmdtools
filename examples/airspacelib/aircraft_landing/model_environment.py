@@ -18,6 +18,11 @@ specific language governing permissions and limitations under the License.
 
 import json, re
 
+import numpy as np
+from pyproj import Transformer
+from shapely import from_geojson, distance, intersects
+from shapely.ops import transform
+
 from fmdtools.define.object.geom import GeomJSON, GeomJSONParameter, GeomParameter, GeomPoint
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.base import load_json
@@ -26,10 +31,7 @@ from fmdtools.define.block.function import Function
 from fmdtools.define.container.mode import Mode
 from fmdtools.define.container.parameter import Parameter
 
-from pyproj import Transformer
 
-from shapely import from_geojson, distance, intersects
-from shapely.ops import transform
 
 bay_area_transformer = Transformer.from_crs("EPSG:4326", "EPSG:26943", always_xy=True)
 
@@ -174,8 +176,11 @@ class MoffettField(GeomArchitecture):
             Distance between obstacle and way.
         """
         way_area = self.geoms[way].get_shape('edge')
-        obstacle_area = self.geoms[obstacle].get_shape('shape')
-        return intersects(way_area, obstacle_area), distance(way_area, obstacle_area)
+        if self.p.obstacle.exists:
+            obstacle_area = self.geoms[obstacle].get_shape('shape')
+            return intersects(way_area, obstacle_area), distance(way_area, obstacle_area)
+        else:
+            return np.False_, np.nan
 
 
 # from feature collection
