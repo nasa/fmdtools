@@ -1845,6 +1845,128 @@ class MetricCoords(BaseCoords):
         self.values.append(name)
         setattr(self, name, calc_metric(arr, method=method, args=args))
 
+
+# --- Geometric helpers ---
+def create_bresenham_line(x0, y0, x1, y1):
+    """
+    Generate all grid cells a line segment passes through using Bresenham's algorithm.
+
+    Works for integer grid coordinates only (faster than dda).
+
+    Returns
+    -------
+    list of (x, y) grid cell coordinates
+
+    Examples
+    --------
+    >>> create_bresenham_line(0, 0, 3, 0)
+    [(0, 0), (1, 0), (2, 0), (3, 0)]
+    >>> create_bresenham_line(0, 0, 3, 3)
+    [(0, 0), (1, 1), (2, 2), (3, 3)]
+    >>> create_bresenham_line(2, 2, 2, 2)
+    [(2, 2)]
+    >>> create_bresenham_line(0, 0, -2, 0)
+    [(0, 0), (-1, 0), (-2, 0)]
+    """
+    cells = []
+    dx = abs(x1 - x0)
+    dy = abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx - dy
+    
+    x, y = x0, y0
+    
+    while True:
+        cells.append((x, y))
+        
+        if x == x1 and y == y1:
+            break
+        
+        e2 = 2 * err
+        if e2 > -dy:
+            err -= dy
+            x += sx
+        if e2 < dx:
+            err += dx
+            y += sy
+    
+    return cells
+
+def create_dda_line(x0, y0, x1, y1):
+    """
+    Generate all grid cells that a line segment passes through using DDA.
+
+    Works for floating-point grid coordinates.
+    
+    Parameters
+    ----------
+    x0, y0, x1, y1 : float
+        Line endpoints as integer grid cell indices
+
+    Returns
+    -------
+    list of unique (grid_x, grid_y) cell coordinates
+
+    Examples
+    >>> sorted(create_dda_line(0, 0, 0, 0))
+    [(0, 0)]
+    >>> sorted(create_dda_line(0, 0, 3, 0))
+    [(0, 0), (1, 0), (2, 0), (3, 0)]
+    >>> sorted(create_dda_line(0, 0, 0, 3))
+    [(0, 0), (0, 1), (0, 2), (0, 3)]
+    >>> sorted(create_dda_line(0, 0, 2, 2))
+    [(0, 0), (0, 1), (1, 1), (1, 2), (2, 2)]
+    """
+    cells = set()
+    
+    dx = x1 - x0
+    dy = y1 - y0
+    
+    grid_x = int(x0)
+    grid_y = int(y0)
+    cells.add((grid_x, grid_y))
+    
+    if dx == 0 and dy == 0:
+        return list(cells)
+    
+    step_x = 1 if dx > 0 else -1 if dx < 0 else 0
+    step_y = 1 if dy > 0 else -1 if dy < 0 else 0
+    
+    # Distance to next grid line (in parameter t space, 0 to 1)
+    if dx != 0:
+        t_max_x = (grid_x + (1 if dx > 0 else 0) - x0) / dx
+        t_delta_x = 1.0 / abs(dx)
+    else:
+        t_max_x = float('inf')
+        t_delta_x = float('inf')
+    
+    if dy != 0:
+        t_max_y = (grid_y + (1 if dy > 0 else 0) - y0) / dy
+        t_delta_y = 1.0 / abs(dy)
+    else:
+        t_max_y = float('inf')
+        t_delta_y = float('inf')
+    
+    # Get the target cell (floor of endpoint)
+    target_x = int(x1)
+    target_y = int(y1)
+    
+    # Traverse grid cells until we reach the target cell
+    while grid_x != target_x or grid_y != target_y:
+        if t_max_x < t_max_y:
+            t_max_x += t_delta_x
+            grid_x += step_x
+        else:
+            t_max_y += t_delta_y
+            grid_y += step_y
+        
+        cells.add((grid_x, grid_y))
+    
+    return list(cells)
+
+
+
 if __name__ == "__main__":
     efc = ExampleFileCoords()
 
