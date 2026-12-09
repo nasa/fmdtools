@@ -1,18 +1,28 @@
-Interfacing fmdtools models with external simulations
-=====================================================
+External Simulation Pump Example
+================================
 
-Imagine a reservoir filled by a pump. The pump adds two litres per second;
-if it stops, the reservoir volume stays constant. This example shows how an
-fmdtools ``Function`` calls a separate calculation to update that volume.
-The calculation is a small Python function that you can replace with your own
-simulator or numerical library.
+This is (another!) model of a pump in fmdtools. The main goal of this
+model is to show how you can call external calculations and simulators
+within the context of an overall simulation.
 
-The files have separate jobs:
+Generally, the model is of a reservoir filled by a pump that
+operates at a volumetric flow rate of two liters of water per second.
+When operating, it fills the reservoir, which stays at constant volume
+if constant.
+
+These are the main parts of the example repo:
 
 * ``external_sim.py`` contains the calculation and its input/output types.
 * ``adapter.py`` checks the data exchanged with that calculation.
 * ``model_main.py`` connects the adapter to an fmdtools ``Function``.
 * ``test_model_main.py`` verifies the result and the simulation lifecycle.
+
+
+Further description of the model is provided in :doc:`Calibrate a reservoir pump with scikit-learn <calibrated_pump>`.
+
+The next steps use the model construction to demonstrate the overall process of
+integrating an external simulation with an fmdtools model.
+
 
 Step 1. Create the external calculation
 ----------------------------------------
