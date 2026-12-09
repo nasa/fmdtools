@@ -20,7 +20,7 @@ specific language governing permissions and limitations under the License.
 """
 from fmdtools.define.architecture.function import FunctionArchitecture
 from fmdtools.define.block.function import Function
-from fmdtools.define.environment import Environment
+from fmdtools.define.special.environment import Environment
 from fmdtools.define.object.coords import Coords, CoordsParam
 from fmdtools.define.container.mode import Mode
 from fmdtools.define.container.state import State

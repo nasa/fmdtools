@@ -19,7 +19,7 @@ Aside from their internal methods defining behavior, events/indicators, and resu
 	fmdtools.define.flow
 	fmdtools.define.object
 	fmdtools.define.base
-	fmdtools.define.environment
+	fmdtools.define.special
 
 .. toctree::
    :maxdepth: 1
@@ -38,18 +38,4 @@ fmdtools.define.base
 .. automodule:: fmdtools.define.base
    :members:
    :undoc-members:
-   :show-inheritance:
-
-fmdtools.define.environment
---------------------------------
-
-.. automodule:: fmdtools.define.environment
-   :members: Environment
-   :show-inheritance:
-
-fmdtools.define.pathplan
---------------------------------
-
-.. automodule:: fmdtools.define.pathplan
-   :members:
    :show-inheritance:

@@ -23,7 +23,7 @@ from fmdtools.define.object.coords import Coords, CoordsParam
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.geom import GeomPoint, GeomParameter
 from fmdtools.define.block.function import Function
-from fmdtools.define.environment import Environment
+from fmdtools.define.special.environment import Environment
 
 from fmdtools_examples.airspacelib.base.common.position import Position3
 

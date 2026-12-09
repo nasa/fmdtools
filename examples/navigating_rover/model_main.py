@@ -47,7 +47,7 @@ from fmdtools.define.architecture.function import FunctionArchitecture
 from fmdtools.define.flow.base import Flow
 from fmdtools.define.object.geom import GeomParameter, GeomPoint, GeomLine
 from fmdtools.define.architecture.geom import GeomArchitecture
-from fmdtools.define.environment import Environment
+from fmdtools.define.special.environment import Environment
 import fmdtools.sim.propagate as prop
 
 import itertools
