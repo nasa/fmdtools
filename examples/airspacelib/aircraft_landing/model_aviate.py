@@ -23,14 +23,20 @@ from fmdtools.define.block.function import Function
 from fmdtools_examples.airspacelib.base.plane.control import ControlsFlow
 from fmdtools_examples.airspacelib.base.common.position import Trajectory3
 from fmdtools_examples.airspacelib.base.plane.aero import AircraftDOFs, AeroParameter
+from fmdtools.define.container.mode import Mode
 
 from fmdtools_examples.airspacelib.aircraft_landing.model_environment import Environment
+
+
+class AviateMode(Mode):
+    fault_crash = ()
 
 
 class Aviate(Function):
     """Aircraft locomotion functionality."""
 
     container_p = AeroParameter
+    container_m = AviateMode
     flow_controls = ControlsFlow
     flow_aircraft_dofs = AircraftDOFs
     flow_aircraft_trajectory = Trajectory3
@@ -53,6 +59,8 @@ class Aviate(Function):
             self.controls.s.elevator = 0.05
             self.controls.s.aileron =  0.0
 
+    def indicate_landed(self):
+        return self.aircraft_trajectory.s.z < 0.1
 
     def dynamic_behavior(self):
         """Dynamic behavior of the aircraft."""
@@ -91,7 +99,11 @@ class Aviate(Function):
         gz = p.g * np.cos(s.theta) * np.cos(s.phi)
 
         # at landing - brakes/thrust reversers are on
-        if self.aircraft_trajectory.s.z < 0.1:
+        if self.indicate_landed():
+            on_pt, dist = self.environment.ga.obstacle_on_pt(self.aircraft_trajectory.s.get('x','y'), shape="close")
+            if dist < 20.0:
+                self.m.add_fault("crash")
+                Fy = 20.0 * Fz
             brake = self.controls.s.brakes * bool(max(s.u, 0.0)) * p.mass*0.0001
             s.theta = 0.0
             s.q = 0.0
@@ -114,7 +126,7 @@ class Aviate(Function):
         s.xe_dot = np.cos(s.theta)*np.cos(s.psi)*s.u + (np.sin(s.phi)*np.sin(s.theta)*np.cos(s.psi) - np.cos(s.phi)*np.sin(s.psi))*s.v + (np.cos(s.phi)*np.sin(s.theta)*np.cos(s.psi) + np.sin(s.phi)*np.sin(s.psi))*s.w
         s.ye_dot = np.cos(s.theta)*np.sin(s.psi)*s.u + (np.sin(s.phi)*np.sin(s.theta)*np.sin(s.psi) + np.cos(s.phi)*np.cos(s.psi))*s.v + (np.cos(s.phi)*np.sin(s.theta)*np.sin(s.psi) - np.sin(s.phi)*np.cos(s.psi))*s.w
         s.ze_dot = -np.sin(s.theta)*s.u + np.sin(s.phi)*np.cos(s.theta)*s.v + np.cos(s.phi)*np.cos(s.theta)*s.w
-        if self.aircraft_trajectory.s.z < 0.1:
+        if self.indicate_landed():
             s.ze_dot = 0.0
 
         s.inc_state(self.t.dt)

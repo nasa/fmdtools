@@ -27,6 +27,8 @@ from fmdtools_examples.airspacelib.base.common.position import Trajectory3
 from fmdtools_examples.airspacelib.base.plane.aero import AircraftDOFs
 from fmdtools_examples.airspacelib.aircraft_landing.model_environment import AirportEnvironment
 
+from fmdtools_examples.airspacelib.aircraft_landing.model_alerting import Alert
+
 
 class ControlParameter(Parameter):
     """Initial location/goals of the control system."""
@@ -59,6 +61,7 @@ class ControlFlight(Function):
     flow_aircraft_dofs = AircraftDOFs
     flow_aircraft_trajectory = Trajectory3
     flow_environment = AirportEnvironment
+    flow_alert = Alert
     default_t = {'local_dt': 0.01}
 
     def init_block(self, **kwargs):
@@ -83,7 +86,7 @@ class ControlFlight(Function):
         """Overall behavior of the controoler."""
         # convert NED to x=E, y=N, z=Up
         self.convert_dofs_to_traj()
-        if self.m.has_fault("false_abort"):
+        if self.m.has_fault("false_abort") or self.alert.s.obstacle_present:
             self.m.mode="abort"
         if self.m.mode == 'descend':
             self.descend_to_runway()

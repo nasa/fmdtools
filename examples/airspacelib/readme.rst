@@ -22,6 +22,7 @@ Further description and use of the model is given in the provided notebooks:
    contingency_management/demo_contingency
    contingency_management/demo_proxthreat
    water_rescue/demo_overview
+   aircraft_landing/demo_overview
 
 **References:**
 

@@ -16,4 +16,4 @@ specific language governing permissions and limitations under the License.
 """
 
 __all__ = ['model_aircraft', 'model_main', 'model_aviate',
-           'model_controlflight', 'model_environment']
+           'model_controlflight', 'model_environment', 'model_alerting']

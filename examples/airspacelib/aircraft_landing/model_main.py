@@ -29,6 +29,7 @@ from fmdtools_examples.airspacelib.base.plane.aero import AircraftDOFs, AeroPara
 from fmdtools_examples.airspacelib.aircraft_landing.model_controlflight import ControlFlight, ControlParameter
 from fmdtools_examples.airspacelib.aircraft_landing.model_aviate import Aviate
 from fmdtools_examples.airspacelib.aircraft_landing.model_environment import AirportEnvironment, MoffettFieldParameter, ModifyEnvironment
+from fmdtools_examples.airspacelib.aircraft_landing.model_alerting import Alert, AlertPilot
 
 
 class AircraftLandingParameter(Parameter):
@@ -44,15 +45,30 @@ class AircraftLanding(FunctionArchitecture):
     default_t = {'force_locals': False}
 
     def init_architecture(self, **kwargs):
-        self.add_flow('environment', AirportEnvironment, p=self.p.environment)
+        self.add_flow('environment', AirportEnvironment, ga=dict(p=self.p.environment))
         self.add_flow('controls', ControlsFlow)
         self.add_flow('aircraft_dofs', AircraftDOFs)
         self.add_flow('aircraft_trajectory', Trajectory3)
+        self.add_flow('alert', Alert)
 
-        self.add_fxn('aviate', Aviate, 'controls', 'aircraft_dofs', 'aircraft_trajectory', p=self.p.aircraft)
-        self.add_fxn('control_flight', ControlFlight, 'controls', 'aircraft_dofs', 'aircraft_trajectory', 'environment', p=self.p.controls)
+        self.add_fxn('aviate', Aviate,
+                     'controls', 'aircraft_dofs', 'aircraft_trajectory', 'environment',
+                     p=self.p.aircraft)
+        self.add_fxn('control_flight', ControlFlight,
+                     'controls', 'aircraft_dofs', 'aircraft_trajectory', 'environment', 'alert',
+                     p=self.p.controls)
+        self.add_fxn('alert_pilot', AlertPilot, 'alert', 'environment')
         self.add_fxn('modify_environment', ModifyEnvironment, 'environment')
 
+pos = {'aircraftlanding.flows.environment': [0.32, -0.14],
+       'aircraftlanding.flows.controls': [-0.92, 0.02],
+       'aircraftlanding.flows.aircraft_dofs': [-0.41, -0.08],
+       'aircraftlanding.flows.aircraft_trajectory': [-0.66, -0.34],
+       'aircraftlanding.flows.alert': [-0.66, 0.7],
+       'aircraftlanding.fxns.aviate': [-0.72, -0.71],
+       'aircraftlanding.fxns.control_flight': [-0.68, 0.39],
+       'aircraftlanding.fxns.alert_pilot': [0.28, 0.64],
+       'aircraftlanding.fxns.modify_environment': [0.75, -0.53]}
 
 if __name__ == "__main__":
     """
@@ -74,7 +90,16 @@ if __name__ == "__main__":
     fig, ax = ap.h.plot_trajectories('flows.aircraft_trajectory.s.x', 'flows.aircraft_trajectory.s.y', 'flows.aircraft_trajectory.s.z', fig=fig, ax=ax, time_groups=['nominal'], time_ticks=20.0, legend=False)
     """
     ap = AircraftLanding()
-    result, hist = propagate.one_fault(ap, 'control_flight', "false_abort", time=48)
+    ap.as_modelgraph().draw(pos=pos)
+
+    # result, hist = propagate.one_fault(ap, 'control_flight', "false_abort", time=48)
+    # result, hist = propagate.one_fault(ap, 'alert_pilot', "positive", time=48)
+
+    ap = AircraftLanding(p={'environment': {'obstacle': {'exists': True}}})
+    result, hist = propagate.one_fault(ap, 'alert_pilot', "negative", time=0)
+    hist.plot_trajectories('flows.aircraft_trajectory.s.x', 'flows.aircraft_trajectory.s.y')
+
+    # hist.faulty.fxns.aviate.m.faults.crash
 
     fig, ax = ap.flows['environment'].ga.show_infrastructure(overlay_labels=False,
                                                              title="Moffett Field Landing/Approach",
@@ -90,6 +115,7 @@ if __name__ == "__main__":
     hist.plot_line('flows.aircraft_trajectory.s.z',
                    'flows.aircraft_trajectory.s.distance',
                    'fxns.control_flight.m.mode',
+                   'fxns.aviate.i.landed',
                    'flows.controls.s.elevator',
                    'flows.controls.s.throttle',
                    'flows.controls.s.brakes',
@@ -98,7 +124,8 @@ if __name__ == "__main__":
                    'flows.aircraft_dofs.s.u',
                    'flows.aircraft_dofs.s.theta',
                    'flows.controls.s.elevator',
-                   'flows.controls.s.flaps')
+                   'flows.controls.s.flaps',
+                   'flows.alert.s.obstacle_present')
 
     # result, hist = propagate.nominal(ap)
     fig, ax = ap.flows['environment'].ga.show_as_one_color(figsize=(5,5), z=True, legend=True,)
