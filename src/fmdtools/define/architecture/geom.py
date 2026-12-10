@@ -23,6 +23,8 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 """
 
+import numpy as np
+
 from fmdtools.define.architecture.base import Architecture
 from fmdtools.define.container.parameter import Parameter
 from fmdtools.analyze.common import setup_plot, handle_legend
@@ -315,18 +317,21 @@ class GeomArchitecture(Architecture):
             
             # Extract properties from state
             c_prop = getattr(geom_obj.s, cost, 0.0)
-            t_prop = getattr(geom_obj.s, traversable, True)
-            g_prop = getattr(geom_obj.s, goal_allowed, True)
+            t_prop = getattr(geom_obj.s, traversable, np.True_)
+            g_prop = getattr(geom_obj.s, goal_allowed, np.True_)
 
             # Update aggregate values
             if not t_prop:
                 all_traversable = False
+                total_cost = np.inf
             if not g_prop:
                 all_goal_allowed = False
             if t_prop:
                 total_cost += c_prop
 
-        return {"cost": total_cost, "traversable": all_traversable, "goal_allowed": all_goal_allowed}
+        return {"cost": total_cost,
+                "traversable": np.bool(all_traversable),
+                "goal_allowed": np.bool(all_goal_allowed)}
 
 
 class ExGeomArch(GeomArchitecture):

@@ -27,6 +27,7 @@ from fmdtools.define.object.coords import Coords, CoordsParam
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.geom import GeomParameter, GeomPoly, GeomPoint
 from fmdtools.define.special.pathplan import PathPlannerParameter, PathPlannerBase
+from fmdtools.define.special.environment import Environment
 
 ## TODO: remove reliance on @property definitions
 
@@ -138,15 +139,15 @@ class GridEnvironment(Coords):
 # ============================================================================
 # 7. HYBRID ENVIRONMENT WRAPPER
 # ============================================================================
-class HybridEnvironment:
-    def __init__(self, grid_env, geom_arch):
-        self.grid = grid_env
-        self.geom_arch = geom_arch
+class HybridEnvironment(Environment):
+    coords_c = Coords
+    arch_ga = GeomArchitecture
+
     def to_index(self, x, y):
-        return self.grid.to_index(x, y)
+        return self.c.to_index(x, y)
     @property
     def grid_property(self):
-        return self.grid.grid
+        return self.c.grid
 
 
 # ============================================================================
@@ -215,9 +216,9 @@ class HybridArchitecture(FunctionArchitecture):
     def init_architecture(self, **kwargs):
         x_size = int(self.p.end_point[0] / self.p.blocksize) + 1
         y_size = int(self.p.end_point[1] / self.p.blocksize) + 1
-        self.grid = GridEnvironment(p=GridEnvironmentParam(x_size=x_size, y_size=y_size, blocksize=self.p.blocksize))
+        c = GridEnvironment(p=GridEnvironmentParam(x_size=x_size, y_size=y_size, blocksize=self.p.blocksize))
         self.geom_arch = ObstacleGeomArch()
-        self.env = HybridEnvironment(self.grid, self.geom_arch)
+        self.env = HybridEnvironment(c=c, ga=self.geom_arch)
         setup_planner(self, self.env)
         self.planner = self.fxns['planner']
 
@@ -228,9 +229,9 @@ class CircleGridArchitecture(FunctionArchitecture):
     def init_architecture(self, **kwargs):
         x_size = int(self.p.end_point[0] / self.p.blocksize) + 1
         y_size = int(self.p.end_point[1] / self.p.blocksize) + 1
-        self.grid = GridEnvironment(p=GridEnvironmentParam(x_size=x_size, y_size=y_size, blocksize=self.p.blocksize))
+        c = GridEnvironment(p=GridEnvironmentParam(x_size=x_size, y_size=y_size, blocksize=self.p.blocksize))
         self.geom_arch = CircleAgentGeomArch()
-        self.env = HybridEnvironment(self.grid, self.geom_arch)
+        self.env = HybridEnvironment(c=c, ga=self.geom_arch)
         setup_planner(self, self.env)
         self.planner = self.fxns['planner']
 
@@ -248,9 +249,9 @@ class CircleHybridArchitecture(FunctionArchitecture):
     def init_architecture(self, **kwargs):
         x_size = int(self.p.end_point[0] / self.p.blocksize) + 1
         y_size = int(self.p.end_point[1] / self.p.blocksize) + 1
-        self.grid = GridEnvironment(p=GridEnvironmentParam(x_size=x_size, y_size=y_size, blocksize=self.p.blocksize))
+        c = GridEnvironment(p=GridEnvironmentParam(x_size=x_size, y_size=y_size, blocksize=self.p.blocksize))
         self.geom_arch = CircleAgentObstacleGeomArch()
-        self.env = HybridEnvironment(self.grid, self.geom_arch)
+        self.env = HybridEnvironment(c=c, ga=self.geom_arch)
         setup_planner(self, self.env)
         self.planner = self.fxns['planner']
 

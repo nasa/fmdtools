@@ -17,6 +17,8 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 """
 
+import numpy as np
+
 from fmdtools.define.container.rand import Rand
 from fmdtools.define.flow.commsflow import CommsFlow
 from fmdtools.define.block.base import SimParam
@@ -143,6 +145,49 @@ class Environment(CommsFlow):
 
     def return_probdens(self):
         return self.r.return_probdens() * self.c.r.return_probdens()
+
+    def get_path_properties(self, x, y, **kwargs):
+        """
+        Get path-related properties from the Environment.
+
+        Parameters
+        ----------
+        x : number
+            x-location to get from.
+        y : number
+            y-location to get the properties from
+        traversable : str, optional
+            Property defining path traversability. The default is 'traversable'.
+        cost : str, optional
+            Property defining path cost. The default is 'cost'.
+        goal_allowed : str, optional
+            Property defining the ability for a point to be a goal. The default is 'goal_allowed'.
+
+        Returns
+        -------
+        props : dict
+            Path planning-related properties {traversable, cost, goal_allowed}.
+        """
+        results = []
+        if hasattr(self, 'c'):
+            results.append(self.c.get_path_properties(x, y, **kwargs))
+        if hasattr(self, 'ga'):
+            results.append(self.ga.get_path_properties(x, y, **kwargs))
+
+        # Merge results
+        if not results:
+            return {"cost": 0.0, "traversable": np.True_, "goal_allowed": np._True_}
+
+        total_cost = sum(r["cost"] for r in results if r["traversable"])
+        traversable = all(r["traversable"] for r in results)
+        goal_allowed = all(r["goal_allowed"] for r in results)
+
+        if not traversable:
+            total_cost = float('inf')
+
+        return {"cost": float(total_cost), 
+                "traversable": np.bool(traversable), 
+                "goal_allowed": np.bool(goal_allowed)}
 
 
 class ExampleEnvironment(Environment):

@@ -31,6 +31,7 @@ from fmdtools.define.object.coords import create_bresenham_line, create_dda_line
 from fmdtools.define.object.geom import GeomPoint, GeomParameter
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.base import BaseObject
+from fmdtools.define.special.environment import Environment
 
 
 class PathPlannerState(State):
@@ -185,10 +186,7 @@ class PathPlannerBase(BaseObject):
         >>> pp.is_hybrid()
         False
         """
-        return (hasattr(self.env, 'grid') and 
-            hasattr(self.env, 'geom_arch') and 
-            isinstance(self.env.grid, Coords) and 
-            isinstance(self.env.geom_arch, GeomArchitecture))
+        return isinstance(self.env, Environment)
 
     def _get_geom_arch(self):
         """
@@ -215,7 +213,7 @@ class PathPlannerBase(BaseObject):
         if self.is_geom_arch():
             return self.env
         elif self.is_hybrid():
-            return self.env.geom_arch
+            return self.env.ga
         return None
 
     def _extract_intersection_point(self, intersection):
@@ -357,7 +355,7 @@ class PathPlannerBase(BaseObject):
         >>> pp._query_coords_cell(9,9)
         {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
         """
-        grid_env = self.env.grid if self.is_hybrid() else self.env
+        grid_env = self.env.c if self.is_hybrid() else self.env
         return grid_env.get_path_properties(x, y)
 
     def _query_geom_point(self, x, y):
@@ -370,10 +368,10 @@ class PathPlannerBase(BaseObject):
         >>> pp.init_environment(ExampleGeomArch())
         >>> # Inside the small circle at (8,8)
         >>> pp._query_geom_point(8,8)
-        {'cost': 0.0, 'traversable': False, 'goal_allowed': False}
+        {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         >>> # Outside the circle
         >>> pp._query_geom_point(1,1)
-        {'cost': 0.0, 'traversable': True, 'goal_allowed': True}
+        {'cost': 0.0, 'traversable': np.True_, 'goal_allowed': np.True_}
         """
         # Get the GeomArchitecture
         geom_arch = self._get_geom_arch()
@@ -382,6 +380,7 @@ class PathPlannerBase(BaseObject):
     def query_point(self, x, y):
         """
         Unified hybrid environment point query.
+
         Supports: Coords only, Geom only, or BOTH simultaneously
 
         Examples
@@ -390,57 +389,35 @@ class PathPlannerBase(BaseObject):
         >>> pp.init_environment(ExampleGrid())
         >>> # Not traversable, not goal_allowed
         >>> pp.query_point(2,2)
-        {'cost': inf, 'traversable': False, 'goal_allowed': False}
+        {'traversable': np.False_, 'cost': inf, 'goal_allowed': np.False_}
         >>> # Traversable region
         >>> pp.query_point(9,9)
-        {'cost': 1.0, 'traversable': True, 'goal_allowed': True}
+        {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
         >>> pp.init_environment(ExampleGeomArch())
         >>> # Inside the small circle at (8,8)
         >>> pp.query_point(8,8)
-        {'cost': inf, 'traversable': False, 'goal_allowed': False}
+        {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         >>> # Outside the circle
         >>> pp.query_point(1,1)
-        {'cost': 0.0, 'traversable': True, 'goal_allowed': True}
+        {'cost': 0.0, 'traversable': np.True_, 'goal_allowed': np.True_}
         >>> pp.init_environment(ExampleHybrid())
         >>> # Hybrid at (8,8): both grid and geom allow
         >>> pp.query_point(8,8)
-        {'cost': inf, 'traversable': False, 'goal_allowed': False}
+        {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         >>> # Only grid (traversable/goal_allowed for grid)
         >>> pp.query_point(9,9)
-        {'cost': 1.0, 'traversable': True, 'goal_allowed': True}
+        {'cost': 1.0, 'traversable': np.True_, 'goal_allowed': np.True_}
         >>> # Only grid at a restricted region
         >>> pp.query_point(2,2)
-        {'cost': inf, 'traversable': False, 'goal_allowed': False}
+        {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         """
-        results = []
-
-        # Check grid
-        if self.is_coords() or self.is_hybrid():
-            results.append(self._query_coords_cell(x, y))
-
-        # Check geom obstacles (GeomArchitecture or Hybrid)
-        if self.is_geom_arch() or self.is_hybrid():
-            results.append(self._query_geom_point(x, y))
-
-        # Merge results
-        if not results:
-            return {"cost": 0.0, "traversable": True, "goal_allowed": True}
-
-        total_cost = sum(r["cost"] for r in results if r["traversable"])
-        traversable = all(r["traversable"] for r in results)
-        goal_allowed = all(r["goal_allowed"] for r in results)
-
-        if not traversable:
-            total_cost = float('inf')
-
-        return {"cost": float(total_cost), 
-                "traversable": bool(traversable), 
-                "goal_allowed": bool(goal_allowed)}
+        return self.env.get_path_properties(x, y)
 
     ## NOTE: Currently True means no collision (space free), this may be confusing for users
     def check_collision(self, x, y, geom=None):
         """
-        Returns True if traversable.
+        Return True if traversable.
+
         - If shape is provided: acts as check_shape_collision.
 
         Examples
@@ -448,14 +425,14 @@ class PathPlannerBase(BaseObject):
         >>> pp = PathPlannerBase()
         >>> pp.init_environment(ExampleGrid())
         >>> pp.check_collision(2,2)
-        False
+        np.False_
         >>> pp.check_collision(9,9)
-        True
+        np.True_
         >>> pp.init_environment(ExampleGeomArch())
         >>> pp.check_collision(8,8)
-        False
+        np.False_
         >>> pp.check_collision(1,1)
-        True
+        np.True_
         """
         if geom is None:
             return self.query_point(x, y)["traversable"]
@@ -485,13 +462,13 @@ class PathPlannerBase(BaseObject):
 
         # For Coords (grid) environments
         if self.is_coords() or self.is_hybrid():
-            grid_env = self.env.grid if self.is_hybrid() else self.env
+            grid_env = self.env.c if self.is_hybrid() else self.env
             
             # Get cells overlapping the shape's bounding box
             cells = self._get_grid_cells_in_bounds(shape.bounds, grid_env)
             
             for grid_x, grid_y in cells:
-                cell_center = grid_env.grid[grid_x, grid_y]
+                cell_center = grid_env.c[grid_x, grid_y]
                 
                 # Check if the shape overlaps with this cell
                 # Use a small buffer around the center point to approximate cell coverage
@@ -610,7 +587,7 @@ class PathPlannerBase(BaseObject):
 
         # ===== GRID COLLISION CHECK =====
         if self.is_coords() or self.is_hybrid():
-            grid_env = self.env.grid if self.is_hybrid() else self.env
+            grid_env = self.env.c if self.is_hybrid() else self.env
             blocksize = getattr(grid_env.p, 'blocksize', 10.0)
 
             minx, miny, maxx, maxy = query_shape.bounds
@@ -727,7 +704,7 @@ class PathPlannerBase(BaseObject):
             # --- Check grid cells (Coords / Hybrid) ---
             sample_cost = 0.0
             if self.is_coords() or self.is_hybrid():
-                grid_env = self.env.grid if self.is_hybrid() else self.env
+                grid_env = self.env.c if self.is_hybrid() else self.env
                 cells = self._get_grid_cells_in_bounds(query_shape.bounds, grid_env)
                 cell_size = getattr(grid_env.p, 'blocksize', 10.0)
                 half = cell_size / 2.0
@@ -824,7 +801,7 @@ class PathPlannerBase(BaseObject):
 
         # For Coords (grid) environments
         if self.is_coords() or self.is_hybrid():
-            grid_env = self.env.grid if self.is_hybrid() else self.env
+            grid_env = self.env.c if self.is_hybrid() else self.env
             try:
                 grid_x1, grid_y1 = grid_env.to_index(x1, y1)
                 grid_x2, grid_y2 = grid_env.to_index(x2, y2)
@@ -1236,10 +1213,9 @@ class ExampleGeomPoint(GeomPoint):
     container_s = ExampleObstacleState
 
 class ExampleGeomArch(GeomArchitecture):
-    def __init__(self):
-        self.geoms = {}
-        # Add one small circle at (8,8)
-        self.geoms["obstacle"] = ExampleGeomPoint()
+    def init_architecture(self, **kwargs):
+        self.add_geom("obstacle", ExampleGeomPoint)
+
 
 # Minimal ExampleGrid for grid queries
 class ExampleCoordsParam(CoordsParam):
@@ -1259,11 +1235,9 @@ class ExampleGrid(Coords):
 
 
 # Hybrid
-class ExampleHybrid:
-    def __init__(self):
-        self.grid = ExampleGrid()
-        self.geom_arch = ExampleGeomArch()
-        self.geoms = self.geom_arch.geoms
+class ExampleHybrid(Environment):
+    coords_c = ExampleGrid
+    arch_ga = ExampleGeomArch
 
 
 if __name__ == "__main__":
