@@ -273,7 +273,7 @@ class BaseCoords(BaseObject):
         """
         return self.grid[self.to_index(*args)]
 
-    def get_properties(self, x, y):
+    def get_properties(self, x, y, properties=None):
         """
         Return a dictionary of all properties (features/states) at an x-y location.
 
@@ -283,6 +283,8 @@ class BaseCoords(BaseObject):
             x-location to get from.
         y : number
             y-location to get the properties from
+        properties : list or dict
+            Properties to get. If dict provided, values are the "outside" argument.
 
         Returns
         -------
@@ -295,10 +297,48 @@ class BaseCoords(BaseObject):
         >>> ex.get_properties(0, 0)
         {'a': np.False_, 'v': np.float64(10.0), 'st': np.float64(0.0)}
         """
-        properties = {}
-        for prop in self.properties:
-            properties[prop] = self.get(x, y, prop)
-        return properties
+        props = {}
+        if properties is None:
+            properties = self.properties
+        if isinstance(properties, dict):
+            for prop in properties:
+                props[prop] = self.get(x, y, prop, outside=properties[prop])
+        else:
+            for prop in properties:
+                props[prop] = self.get(x, y, prop)
+        return props
+
+    def get_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
+        """
+        Get path-related properties from the Coords object.
+
+        Parameters
+        ----------
+        x : number
+            x-location to get from.
+        y : number
+            y-location to get the properties from
+        traversable : str, optional
+            Property defining path traversability. The default is 'traversable'.
+        cost : str, optional
+            Property defining path cost. The default is 'cost'.
+        goal_allowed : str, optional
+            Property defining the ability for a point to be a goal. The default is 'goal_allowed'.
+
+        Returns
+        -------
+        props : dict
+            Path planning-related properties {traversable, cost, goal_allowed}.
+        """
+        props_to_get = {traversable: 'traversable', cost: 'cost', goal_allowed: 'goal_allowed'}
+        prop_defaults = {traversable: True, cost: 1.0, goal_allowed: True}
+        props_returned = self.get_properties(x, y, properties=prop_defaults)
+        props = {}
+        for prop, prop_return in props_to_get.items():
+            props[prop_return] = props_returned[prop]
+        if not props['traversable']:
+            props['cost'] = np.inf
+        return props
 
     def get(self, x, y, prop, outside="error"):
         """

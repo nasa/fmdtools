@@ -279,6 +279,55 @@ class GeomArchitecture(Architecture):
     def copy(self, flex_to_copy=["geom"], **kwargs):
         return super().copy(flex_to_copy=flex_to_copy, **kwargs)
 
+    def get_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
+        """
+        Get path-related properties from the Coords object.
+
+        Parameters
+        ----------
+        x : number
+            x-location to get from.
+        y : number
+            y-location to get the properties from
+        traversable : str, optional
+            Property defining path traversability. The default is 'traversable'.
+        cost : str, optional
+            Property defining path cost. The default is 'cost'.
+        goal_allowed : str, optional
+            Property defining the ability for a point to be a goal. The default is 'goal_allowed'.
+
+        Returns
+        -------
+        props : dict
+            Path planning-related properties {traversable, cost, goal_allowed}.
+        """
+        total_cost = 0.0
+        all_traversable = True
+        all_goal_allowed = True
+
+        geoms_at_point = self.all_at(x, y)
+        # Process all geoms that contain this point
+        for geom_name in geoms_at_point:
+            geom_obj = self.geoms.get(geom_name)
+            
+            if geom_obj is None or not hasattr(geom_obj, 's'):
+                continue
+            
+            # Extract properties from state
+            c_prop = getattr(geom_obj.s, cost, 0.0)
+            t_prop = getattr(geom_obj.s, traversable, True)
+            g_prop = getattr(geom_obj.s, goal_allowed, True)
+
+            # Update aggregate values
+            if not t_prop:
+                all_traversable = False
+            if not g_prop:
+                all_goal_allowed = False
+            if t_prop:
+                total_cost += c_prop
+
+        return {"cost": total_cost, "traversable": all_traversable, "goal_allowed": all_goal_allowed}
+
 
 class ExGeomArch(GeomArchitecture):
     """Example Geometric Architecture for testing etc."""

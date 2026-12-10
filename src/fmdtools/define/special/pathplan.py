@@ -353,18 +353,12 @@ class PathPlannerBase(BaseObject):
         >>> pp = PathPlannerBase()
         >>> pp.init_environment(ExampleGrid())
         >>> pp._query_coords_cell(2,2)
-        {'cost': inf, 'traversable': False, 'goal_allowed': False}
+        {'traversable': np.False_, 'cost': inf, 'goal_allowed': np.False_}
         >>> pp._query_coords_cell(9,9)
-        {'cost': 1.0, 'traversable': True, 'goal_allowed': True}
+        {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
         """
         grid_env = self.env.grid if self.is_hybrid() else self.env
-        ## TODO: what if they didn't pass in the information
-        traversable = grid_env.get(x, y, "traversable", outside=True)
-        cost = grid_env.get(x, y, "cost", outside=1.0)
-        goal_allowed = grid_env.get(x, y, "goal_allowed", outside=True)
-        return {"cost": float(cost if traversable else float('inf')), 
-                "traversable": bool(traversable), 
-                "goal_allowed": bool(goal_allowed),}
+        return grid_env.get_path_properties(x, y)
 
     def _query_geom_point(self, x, y):
         """
@@ -381,38 +375,9 @@ class PathPlannerBase(BaseObject):
         >>> pp._query_geom_point(1,1)
         {'cost': 0.0, 'traversable': True, 'goal_allowed': True}
         """
-        total_cost = 0.0
-        traversable = True
-        goal_allowed = True
-
         # Get the GeomArchitecture
         geom_arch = self._get_geom_arch()
-        if geom_arch is None:
-            return {"cost": 0.0, "traversable": True, "goal_allowed": True}
-
-        geoms_at_point = geom_arch.all_at(x, y)
-        
-        # Process all geoms that contain this point
-        for geom_name in geoms_at_point:
-            geom_obj = geom_arch.geoms.get(geom_name)
-            
-            if geom_obj is None or not hasattr(geom_obj, 's'):
-                continue
-            
-            # Extract properties from state
-            cost = getattr(geom_obj.s, "cost", 0.0)
-            trav = getattr(geom_obj.s, "traversable", True)
-            goal = getattr(geom_obj.s, "goal_allowed", True)
-
-            # Update aggregate values
-            if not trav:
-                traversable = False
-            if not goal:
-                goal_allowed = False
-            if trav:
-                total_cost += cost
-
-        return {"cost": total_cost, "traversable": traversable, "goal_allowed": goal_allowed}
+        return geom_arch.get_path_properties(x, y)
     
     def query_point(self, x, y):
         """

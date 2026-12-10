@@ -26,7 +26,7 @@ from fmdtools.define.architecture.function import FunctionArchitecture
 from fmdtools.define.object.coords import Coords, CoordsParam
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.geom import GeomParameter, GeomPoly, GeomPoint
-from fmdtools.define.pathplan import PathPlannerParameter, PathPlannerBase
+from fmdtools.define.special.pathplan import PathPlannerParameter, PathPlannerBase
 
 ## TODO: remove reliance on @property definitions
 
