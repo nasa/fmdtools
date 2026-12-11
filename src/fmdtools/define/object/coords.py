@@ -638,6 +638,43 @@ class BaseCoords(BaseObject):
                 neighbors.append(self.grid[n_point[0], n_point[1]])
         return neighbors
 
+    def get_cells_in_range(self, minx, miny, maxx, maxy):
+        """
+        Get all grid cells that overlap a given bounding box.
+
+        This is efficient for determining which cells need to be checked.
+
+        Parameters
+        ----------
+        minx : float
+            Minimum x of bounding box
+        miny : float
+            Minimum y of bounding box
+        maxx : float
+            Maximum x of bounding box
+        maxy : float
+            Maximum y of bounding box
+
+        Returns
+        -------
+        set of (grid_x, grid_y) tuples
+            All grid cells overlapping the bounding box
+        """
+        # Convert to grid indices
+        grid_x_min, grid_y_min = self.to_index(minx, miny)
+        grid_x_max, grid_y_max = self.to_index(maxx, maxy)
+        
+        # Ensure proper ordering
+        grid_x_min, grid_x_max = min(grid_x_min, grid_x_max), max(grid_x_min, grid_x_max)
+        grid_y_min, grid_y_max = min(grid_y_min, grid_y_max), max(grid_y_min, grid_y_max)
+        
+        cells = set()
+        for gx in range(grid_x_min, grid_x_max + 1):
+            for gy in range(grid_y_min, grid_y_max + 1):
+                cells.add((gx, gy))
+        
+        return cells
+
     def in_range(self, x, y):
         """
         Check to see if the x-y point is in the range of the coordinate system.

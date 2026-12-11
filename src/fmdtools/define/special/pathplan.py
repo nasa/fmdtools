@@ -34,6 +34,44 @@ from fmdtools.define.object.base import BaseObject
 from fmdtools.define.special.environment import Environment
 
 
+def default_object_getter(geom_obj, shape_name=None):
+    """
+    Return a buffered (footprint) shape from a Geom object for collision checking.
+
+    Uses specified buffer_name, else first available buffer, else base shape.
+
+    Parameters
+    ----------
+    geom_obj : Geom
+        The geometry object (agent, obstacle, etc.)
+    shape_name : str, optional
+        The specific buffer name to use (e.g., "on", "around", etc).
+        If None, uses the first available buffer.
+
+    Returns
+    -------
+    shape : shapely.geometry
+        The shapely shape to use for collision checks.
+    """
+    try:
+        if hasattr(geom_obj, 'create_shape'):
+            buffer_attrs = getattr(geom_obj.p, 'get_pref_attrs', lambda x: {} )('buffer')
+            if shape_name is not None:
+                # Use specified buffer if present
+                if shape_name in buffer_attrs:
+                    return geom_obj.create_shape(shape_name)
+            if buffer_attrs:
+                # Use the first available buffer
+                first_buffer = list(buffer_attrs.keys())[0]
+                return geom_obj.create_shape(first_buffer)
+            else:
+                # Fall back to base shape if no buffers defined
+                return geom_obj.create_shape()
+    except Exception as e:
+        print(f"Warning: Couldn't create buffered shape: {e}")
+    return None
+
+
 class PathPlannerState(State):
     """
     Generic planner state:
@@ -268,81 +306,12 @@ class PathPlannerBase(BaseObject):
         
         return (0.0, 0.0)
 
-    def _get_grid_cells_in_bounds(self, shape_bounds, grid_env):
-        """
-        Get all grid cells that overlap with a shape's bounding box.
-        This is efficient for determining which cells need to be checked.
-        
-        Parameters
-        ----------
-        shape_bounds : tuple
-            (minx, miny, maxx, maxy) from shapely geometry.bounds
-        grid_env : Coords
-            Grid environment
-        
-        Returns
-        -------
-        set of (grid_x, grid_y) tuples
-            All grid cells overlapping the bounding box
-        """
-        minx, miny, maxx, maxy = shape_bounds
-        
-        # Convert to grid indices
-        grid_x_min, grid_y_min = grid_env.to_index(minx, miny)
-        grid_x_max, grid_y_max = grid_env.to_index(maxx, maxy)
-        
-        # Ensure proper ordering
-        grid_x_min, grid_x_max = min(grid_x_min, grid_x_max), max(grid_x_min, grid_x_max)
-        grid_y_min, grid_y_max = min(grid_y_min, grid_y_max), max(grid_y_min, grid_y_max)
-        
-        cells = set()
-        for gx in range(grid_x_min, grid_x_max + 1):
-            for gy in range(grid_y_min, grid_y_max + 1):
-                cells.add((gx, gy))
-        
-        return cells
-
-    def get_buffered_shape(self, geom_obj, buffer_name=None):
-        """
-        Returns a buffered (footprint) shape from a Geom object for collision checking.
-        Uses specified buffer_name, else first available buffer, else base shape.
-        
-        Parameters
-        ----------
-        geom_obj : Geom
-            The geometry object (agent, obstacle, etc.)
-        buffer_name : str, optional
-            The specific buffer name to use (e.g., "on", "around", etc).
-            If None, uses the first available buffer.
-        Returns
-        -------
-        shape : shapely.geometry
-            The shapely shape to use for collision checks.
-        """
-        try:
-            if hasattr(geom_obj, 'create_shape'):
-                buffer_attrs = getattr(geom_obj.p, 'get_pref_attrs', lambda x: {} )('buffer')
-                if buffer_name is not None:
-                    # Use specified buffer if present
-                    if buffer_name in buffer_attrs:
-                        return geom_obj.create_shape(buffer_name)
-                if buffer_attrs:
-                    # Use the first available buffer
-                    first_buffer = list(buffer_attrs.keys())[0]
-                    return geom_obj.create_shape(first_buffer)
-                else:
-                    # Fall back to base shape if no buffers defined
-                    return geom_obj.create_shape()
-        except Exception as e:
-            print(f"Warning: Couldn't create buffered shape: {e}")
-        return None
-
-
 # --- Point-based queries ---
     ## TODO: I want to generalize the feature dictionary so the user can put in names, colors, etc.
     def _query_coords_cell(self, x, y):
         """
         Aggregate obstacle behavior from CoordsParam attributes.
+
         Each feature in coords.p.<name> must be a dict:
             {cost, traversable, goal_allowed}
 
@@ -414,7 +383,7 @@ class PathPlannerBase(BaseObject):
         return self.env.get_path_properties(x, y)
 
     ## NOTE: Currently True means no collision (space free), this may be confusing for users
-    def check_collision(self, x, y, geom=None):
+    def check_collision(self, x, y, geom=None, **kwargs):
         """
         Return True if traversable.
 
@@ -436,88 +405,9 @@ class PathPlannerBase(BaseObject):
         """
         if geom is None:
             return self.query_point(x, y)["traversable"]
-        return self.check_shape_collision(x, y, geom)[0]
+        return self.check_shape_collision(x, y, geom, **kwargs)[0]
 
-
-# --- Shape/region queries ---
-    def query_shape(self, shape):
-        """
-        Query properties of a region defined by a shapely geometry.
-        Useful for checking if a shape-based agent can occupy a position.
-        
-        Parameters
-        ----------
-        shape : shapely.geometry.base.BaseGeometry
-            Shape to query (e.g., Point, Polygon, Circle)
-        
-        Returns
-        -------
-        dict
-            {"traversable": bool, "cost": float, "goal_allowed": bool, "blocked_cells": list}
-        """
-        traversable = True
-        total_cost = 0.0
-        goal_allowed = True
-        blocked_cells = []
-
-        # For Coords (grid) environments
-        if self.is_coords() or self.is_hybrid():
-            grid_env = self.env.c if self.is_hybrid() else self.env
-            
-            # Get cells overlapping the shape's bounding box
-            cells = self._get_grid_cells_in_bounds(shape.bounds, grid_env)
-            
-            for grid_x, grid_y in cells:
-                cell_center = grid_env.c[grid_x, grid_y]
-                
-                # Check if the shape overlaps with this cell
-                # Use a small buffer around the center point to approximate cell coverage
-                cell_size = getattr(grid_env.p, 'cell_size', 1.0)
-                cell_buffer = ShapelyPoint(cell_center).buffer(cell_size * 0.5)     
-                
-                if shape.intersects(cell_buffer):
-                    cell_info = self.query_point(*cell_center)
-                    
-                    if not cell_info["traversable"]:
-                        traversable = False
-                        blocked_cells.append((grid_x, grid_y))
-                    
-                    if cell_info["cost"] != 0.0:
-                        total_cost += cell_info["cost"]
-                    
-                    if not cell_info["goal_allowed"]:
-                        goal_allowed = False
-
-        # For Geom / GeomArchitecture
-        if self.is_geom_arch() or self.is_hybrid():
-            geom_arch = self._get_geom_arch()
-            if geom_arch is not None:
-                for geom_name in geom_arch.geoms:
-                    geom_obj = geom_arch.geoms[geom_name]
-                    if not hasattr(geom_obj, 's'):
-                        continue
-                    
-                    trav = getattr(geom_obj.s, "traversable", True)
-                    cost = getattr(geom_obj.s, "cost", 0.0)
-                    goal = getattr(geom_obj.s, "goal_allowed", True)
-                    
-                    # Check intersection using shapely
-                    obstacle_shape = self.get_buffered_shape(geom_obj)
-                    if obstacle_shape is not None:
-                        if shape.intersects(obstacle_shape):
-                            if not trav:
-                                traversable = False
-                            total_cost += cost
-                            if not goal:
-                                goal_allowed = False
-                        
-
-        return {"traversable": traversable,
-                "cost": total_cost if traversable else float('inf'),
-                "goal_allowed": goal_allowed,
-                "blocked_cells": blocked_cells}
-
-    def check_shape_collision(self, x, y, geom, shape_name="shape"):
+    def check_shape_collision(self, x, y, geom, shape_name="shape", obj_getter=default_object_getter):
         """
         Check if shape at (x,y) collides with obstacles.
         
@@ -527,6 +417,10 @@ class PathPlannerBase(BaseObject):
             Position to check
         geom : GeomPoint/GeomPoly/GeomLine
             The agent shape (Geom object)
+        shape_name : str
+            Name of agent shape
+        obj_getter : function
+            Function to call to get the correct buffers for a given object.
         
         Returns
         -------
@@ -537,7 +431,7 @@ class PathPlannerBase(BaseObject):
             #print("Early return: no geom or zero radius")
             return self.query_point(x, y)["traversable"], {}
 
-        shape = self.get_buffered_shape(geom, shape_name)
+        shape = obj_getter(geom, shape_name=shape_name)
         if shape is None: # or self.p.agent_radius == 0.0:
             #print("Early return: failed to get buffered shape or zero radius")
             return self.query_point(x, y)["traversable"], {}
@@ -567,8 +461,7 @@ class PathPlannerBase(BaseObject):
                         traversable = getattr(geom_obj.s, 'traversable', True)
                         if traversable:
                             continue
-                        
-                        obstacle_shape = self.get_buffered_shape(geom_obj=geom_obj)
+                        obstacle_shape = obj_getter(geom_obj)
                         if obstacle_shape is None:
                             #continue
                             print(f"Warning: could not build shape for obstacle '{geom_name}'; "
@@ -630,9 +523,10 @@ class PathPlannerBase(BaseObject):
 
 
 # --- Segment-level collision ---
-    def _query_segment_shape(self, x1, y1, x2, y2, geom, shape_name="shape", resolution=None):
+    def _query_segment_shape(self, x1, y1, x2, y2, geom, shape_name="shape", obj_getter=default_object_getter, resolution=None):
         """
         Sweep a shape along a segment, sampling at regular intervals.
+
         Returns traversability, total accumulated cost, and collision info.
 
         This is the shared logic used by both:
@@ -646,7 +540,9 @@ class PathPlannerBase(BaseObject):
         geom : GeomPoint/GeomPoly/GeomLine
             The agent shape (Geom object)
         shape_name : str
-            Name for get_buffered_shape lookup
+            Name of agent shape
+        obj_getter : function
+            Function to call to get the correct buffers for a given object.
         resolution : float, optional
             Distance between sample points. If None, uses collision_check_resolution.
 
@@ -663,10 +559,10 @@ class PathPlannerBase(BaseObject):
         if resolution is None:
             resolution = getattr(self.p, 'collision_check_resolution', 0.5)
 
-        shape = self.get_buffered_shape(geom, shape_name)
+        shape = obj_getter(geom, shape_name)
         if shape is None:
             # Fallback to point-based check
-            is_free, collision_pts = self.check_segment_collision(x1, y1, x2, y2)
+            is_free, collision_pts = self.check_segment_collision(x1, y1, x2, y2, shape_name=shape_name, obj_getter=obj_getter)
             if not is_free:
                 return {"traversable": False, "cost": float('inf'),
                         "collision_info": {"blocked_cells": [], "blocked_geoms": []},
@@ -705,7 +601,7 @@ class PathPlannerBase(BaseObject):
             sample_cost = 0.0
             if self.is_coords() or self.is_hybrid():
                 grid_env = self.env.c if self.is_hybrid() else self.env
-                cells = self._get_grid_cells_in_bounds(query_shape.bounds, grid_env)
+                cells = grid_env.get_cells_in_range(*query_shape.bounds)
                 cell_size = getattr(grid_env.p, 'blocksize', 10.0)
                 half = cell_size / 2.0
 
@@ -742,7 +638,7 @@ class PathPlannerBase(BaseObject):
                         traversable = getattr(geom_obj.s, 'traversable', True)
                         if traversable:
                             # Could still have a cost associated
-                            obs_shape = self.get_buffered_shape(geom_obj=geom_obj)
+                            obs_shape = obj_getter(geom_obj)
                             if obs_shape is not None and query_shape.intersects(obs_shape):
                                 obs_cost = getattr(geom_obj.s, 'cost', 0.0)
                                 if obs_cost > 0:
@@ -750,7 +646,7 @@ class PathPlannerBase(BaseObject):
                             continue
 
                         # Non-traversable obstacle
-                        obs_shape = self.get_buffered_shape(geom_obj=geom_obj)
+                        obs_shape = obj_getter(geom_obj)
                         if obs_shape is not None and query_shape.intersects(obs_shape):
                             collision_info["blocked_geoms"].append(geom_name)
                             return {"traversable": False, "cost": float('inf'),
@@ -765,7 +661,7 @@ class PathPlannerBase(BaseObject):
         return {"traversable": True, "cost": total_cost,
                 "collision_info": collision_info, "cells_visited": cells_visited}
 
-    def check_segment_collision(self, x1, y1, x2, y2, geom=None, shape_name="shape", resolution=None):
+    def check_segment_collision(self, x1, y1, x2, y2, geom=None, shape_name="shape", obj_getter=default_object_getter, resolution=None):
         """
         Check if a line segment from (x1, y1) to (x2, y2) is collision-free.
         
@@ -779,7 +675,9 @@ class PathPlannerBase(BaseObject):
         geom : GeomPoint/GeomPoly/GeomLine, optional
             The agent shape. If None, treats agent as a point.
         shape_name : str
-            Name for get_buffered_shape lookup (only used when geom is provided)
+            Name of agent shape
+        obj_getter : function
+            Function to call to get the correct buffers for a given object.
         resolution : float, optional
             Distance between sample points for shape checks.
             If None, uses collision_check_resolution.
@@ -842,7 +740,7 @@ class PathPlannerBase(BaseObject):
                     if traversable:
                         continue
 
-                    shape = self.get_buffered_shape(geom_obj=geom_obj)
+                    shape = obj_getter(geom_obj)
                     if shape is None:
                         continue
 
@@ -857,7 +755,7 @@ class PathPlannerBase(BaseObject):
 
 
 # --- Goal/path validation ---
-    def check_goal_feasible(self, goal, geom=None):
+    def check_goal_feasible(self, goal, geom=None, **kwargs):
         """
         Check whether goal is feasible for a shaped agent.
         
@@ -883,7 +781,7 @@ class PathPlannerBase(BaseObject):
         
         if geom is not None:
             # Use shape-aware collision
-            is_free, collision_info = self.check_shape_collision(x, y, geom)
+            is_free, collision_info = self.check_shape_collision(x, y, geom, **kwargs)
             if not is_free:
                 return {"feasible": False,
                         "reason": "Goal position causes agent to collide with obstacles.",
@@ -898,7 +796,7 @@ class PathPlannerBase(BaseObject):
         
         return {"feasible": True, "reason": "Goal point is valid."}
 
-    def validate_path(self, path, geom=None, use_shape_collision=False):
+    def validate_path(self, path, geom=None, use_shape_collision=False, **kwargs):
         """
         Validate that all segments are free of collisions.
 
@@ -915,7 +813,7 @@ class PathPlannerBase(BaseObject):
         if geom is not None:
             # Check shape collision at waypoints
             for i, (x, y) in enumerate(path):
-                free, info = self.check_shape_collision(x, y, geom)
+                free, info = self.check_shape_collision(x, y, geom, **kwargs)
                 if not free:
                     return False, i, {"error": f"Shape collision at waypoint {i}", "info": info}
 
@@ -924,7 +822,7 @@ class PathPlannerBase(BaseObject):
                 for i in range(len(path) - 1):
                     x1, y1 = path[i]
                     x2, y2 = path[i + 1]
-                    free, info = self.check_segment_collision(x1, y1, x2, y2, geom=geom)
+                    free, info = self.check_segment_collision(x1, y1, x2, y2, geom=geom, **kwargs)
                     if not free:
                         return False, i, {"error": f"Shape collision along segment {i}", "info": info}
 
@@ -934,7 +832,7 @@ class PathPlannerBase(BaseObject):
             for i in range(len(path) - 1):
                 (x1, y1), (x2, y2) = path[i], path[i+1]
 
-                free, coll = self.check_segment_collision(x1, y1, x2, y2)
+                free, coll = self.check_segment_collision(x1, y1, x2, y2, **kwargs)
                 if not free:
                     return False, i, {"invalid_segment": i, "collision_points": coll}
 
@@ -943,7 +841,7 @@ class PathPlannerBase(BaseObject):
 
 # --- Cost/metrics ---
     ## TODO: need to fix this to use calc_metric
-    def compute_path_cost(self, path, geom=None, shape_name="shape", cost_fn=None):
+    def compute_path_cost(self, path, geom=None, shape_name="shape", cost_fn=None, **kwargs):
         """
         Compute path cost.
 
@@ -986,7 +884,7 @@ class PathPlannerBase(BaseObject):
             x2, y2 = path[i + 1]
 
             if geom is None:
-                is_free, _ = self.check_segment_collision(x1, y1, x2, y2)
+                is_free, _ = self.check_segment_collision(x1, y1, x2, y2, **kwargs)
                 if not is_free:
                     return float('inf')
 
@@ -1076,8 +974,8 @@ class PathPlannerBase(BaseObject):
 
     def compute_number_path_steps(self, path):
         """
-        Computes number of waypoints in a path.
-        
+        Compute number of waypoints in a path.
+
         Examples
         --------
         >>> pp = PathPlannerBase()
@@ -1103,7 +1001,6 @@ class PathPlannerBase(BaseObject):
         >>> pp.s.planned
         True
         """
-        
         goal_check = self.check_goal_feasible(goal, geom=geom)
         if not goal_check["feasible"]:
             self.replan_reasons.append(goal_check["reason"])
@@ -1192,7 +1089,6 @@ class PathPlannerBase(BaseObject):
         wp = self.s.flightplan[self.s.pt]
         self.s.pt += 1
         return wp
-
 
 
 #################################################################################
