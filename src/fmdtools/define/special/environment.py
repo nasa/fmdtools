@@ -23,7 +23,7 @@ from fmdtools.define.container.rand import Rand
 from fmdtools.define.flow.commsflow import CommsFlow
 from fmdtools.define.block.base import SimParam
 from fmdtools.define.object.coords import Coords, ExampleCoords
-from fmdtools.define.architecture.geom import GeomArchitecture, ExGeomArch
+from fmdtools.define.architecture.geom import GeomArchitecture, ExGeomArch, default_shape_getter
 
 
 class Environment(CommsFlow):
@@ -146,9 +146,9 @@ class Environment(CommsFlow):
     def return_probdens(self):
         return self.r.return_probdens() * self.c.r.return_probdens()
 
-    def get_path_properties(self, x, y, **kwargs):
+    def get_point_path_properties(self, x, y, **kwargs):
         """
-        Get path-related properties from the Environment.
+        Get path-related properties from the Environment at the given point.
 
         Parameters
         ----------
@@ -170,9 +170,9 @@ class Environment(CommsFlow):
         """
         results = []
         if hasattr(self, 'c'):
-            results.append(self.c.get_path_properties(x, y, **kwargs))
+            results.append(self.c.get_point_path_properties(x, y, **kwargs))
         if hasattr(self, 'ga'):
-            results.append(self.ga.get_path_properties(x, y, **kwargs))
+            results.append(self.ga.get_point_path_properties(x, y, **kwargs))
 
         # Merge results
         if not results:
@@ -188,6 +188,104 @@ class Environment(CommsFlow):
         return {"cost": float(total_cost), 
                 "traversable": np.bool(traversable), 
                 "goal_allowed": np.bool(goal_allowed)}
+
+    def check_shape_collision(self, query_shape, traversable='traversable', obj_getter=default_shape_getter):
+        """
+        Check for collision between the provided shape and environment properties.
+
+        Parameters
+        ----------
+        query_shape : shapely shape
+            Shape to check for collision with.
+        traversable : str, optional
+            Property to check for traversability. The default is 'traversable'.
+        obj_getter : function, optional
+            Method to call to get shapes. The default is default_shape_getter.
+
+        Returns
+        -------
+        collision_info : dict
+            Dictionary with form {is_traversable: bool, blocked_cells: [], blocked_geoms: [], out of bounds: bool}
+        """
+        collision_info = {"is_traversable": False, "blocked_cells": [], "blocked_geoms": []}
+
+        if hasattr(self, 'ga'):
+            #print("Entering geom collision check...")
+            try:
+                coli = self.ga.check_shape_collision(query_shape, obj_getter=obj_getter,
+                                                     traversable=traversable)
+                collision_info.update(coli)
+                if not collision_info['is_traversable']:
+                    return collision_info
+            except Exception as e:
+                raise Exception(f"Warning: Geometry collision check failed: {e}")
+
+        # ===== GRID COLLISION CHECK =====
+        if hasattr(self, 'c'):
+            coli = self.c.check_shape_collision(query_shape, traversable=traversable)
+            collision_info.update(coli)
+            if not collision_info['is_traversable']:
+                return collision_info
+        return collision_info
+
+    def check_segment_collision(self,x1, y1, x2, y2, traversable='traversable', obj_getter=default_shape_getter):
+        """
+        Check for collision between a given segment and environment properties.
+
+        Parameters
+        ----------
+        x1 : numeric
+            Initial x
+        y1 : numeric
+            Initial y
+        x2 : numeric
+            End x.
+        y2 : numeric
+            End y.
+        traversable : str
+            Property to check for traversability. Default is "traversable."
+        obj_getter : function, optional
+            Method to call to get shapes. The default is default_shape_getter.
+
+        Returns
+        -------
+        traversable : bool
+            Whether the path is traversable
+        collision_points : list
+            Collision points if not traversable.
+
+        """
+        if hasattr(self, 'c'):
+            t, cp = self.c.check_segment_collision(x1, y1, x2, y2, traversable=traversable)
+            if not t:
+                return t, cp
+        if hasattr(self, 'ga'):
+            t, cp = self.ga.check_segment_collision(x1, y1, x2, y2,
+                                                    traversable=traversable,
+                                                    obj_getter=obj_getter)
+            if not t:
+                return t, cp
+        return True, []
+
+    def check_shape_properties(self, query_shape, obj_getter=default_shape_getter, **kwargs):
+        collision_info = {}
+        cells_visited = []
+        sample_cost = 0.0
+        if hasattr(self, 'c'):
+            t, c, coli, cells = self.c.check_shape_properties(query_shape, **kwargs)
+            collision_info.update(coli)
+            sample_cost += c
+            cells_visited.extend(cells)
+            if not t:
+                return t, sample_cost, collision_info, cells_visited
+        if hasattr(self, 'ga'):
+            t, c, coli, cells = self.c.check_shape_properties(query_shape, **kwargs)
+            collision_info.update(coli)
+            sample_cost += c
+            cells_visited.extend(cells)
+            if not t:
+                return t, sample_cost, collision_info, cells_visited
+        return t, sample_cost, collision_info, cells_visited
 
 
 class ExampleEnvironment(Environment):

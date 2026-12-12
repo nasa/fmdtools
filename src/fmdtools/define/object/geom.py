@@ -701,6 +701,69 @@ class ExPolyCoords(GeomPoly):
     container_s = ExGeomState
 
 
+def default_shape_getter(geom, shapename='shape', **kwargs):
+    """Default shape getter for path planning."""
+    try:
+        return geom.get_shape(shapename, **kwargs)
+    except:
+        return geom.get_shape(shapename)
+
+
+def extract_intersection_point(intersection):
+    """
+    Extract a representative point from a shapely geometry intersection.
+
+    Handles Point, LineString, Polygon, and MultiPart geometries.
+
+    Examples
+    --------
+    >>> from shapely.geometry import Point, LineString
+    >>> pp = PathPlannerBase()
+    >>> extract_intersection_point(Point(3, 4))
+    (3.0, 4.0)
+    >>> extract_intersection_point(LineString([(0, 0), (2, 2)]))
+    (0.0, 0.0)
+    """
+    # Try coords attribute (Point or LineString)
+    try:
+        if hasattr(intersection, 'coords'):
+            coords = list(intersection.coords)
+            if coords:
+                return coords[0]
+    except (NotImplementedError, AttributeError):
+        pass
+    
+    # Try exterior (Polygon)
+    try:
+        if hasattr(intersection, 'exterior'):
+            coords = list(intersection.exterior.coords)
+            if coords:
+                return coords[0]
+    except (NotImplementedError, AttributeError):
+        pass
+    
+    # Try geoms (MultiPoint, MultiLineString, MultiPolygon)
+    try:
+        if hasattr(intersection, 'geoms'):
+            geoms = list(intersection.geoms)
+            if geoms:
+                # Recursively extract from first sub-geometry
+                return extract_intersection_point(geoms[0])
+    except (NotImplementedError, AttributeError):
+        pass
+    
+    # Fallback: use centroid
+    try:
+        if hasattr(intersection, 'centroid'):
+            centroid = intersection.centroid
+            return (centroid.x, centroid.y)
+    except Exception:
+        pass
+    
+    return (0.0, 0.0)
+
+
+
 if __name__ == "__main__":
     gj = GeomJSON(p={'geojson': '{"type": "Point","coordinates": [1, 2]}'})
 

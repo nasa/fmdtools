@@ -32,6 +32,7 @@ import pandas as pd
 from typing import ClassVar
 
 import numpy as np
+from shapely.geometry import box as shapely_box
 from matplotlib import pyplot as plt
 from matplotlib import colormaps, cm
 from matplotlib.colors import to_rgba, ListedColormap, TABLEAU_COLORS
@@ -308,9 +309,9 @@ class BaseCoords(BaseObject):
                 props[prop] = self.get(x, y, prop)
         return props
 
-    def get_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
+    def get_point_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
         """
-        Get path-related properties from the Coords object.
+        Get path-related properties from the Coords object at the given point.
 
         Parameters
         ----------
@@ -339,6 +340,146 @@ class BaseCoords(BaseObject):
         if not props['traversable']:
             props['cost'] = np.inf
         return props
+
+    def check_shape_collision(self, query_shape, traversable='traversable', **kwargs):
+        """
+        Check for collision between the provided shape and grid properties.
+
+        Parameters
+        ----------
+        query_shape : shapely shape
+            Shape to query against.
+        **kwargs : kwargs
+            Properties to query for traversability (e.g., traversability='property')
+
+        Returns
+        -------
+        collision_info : dict
+            Dictionary with form {is_traversable: bool, blocked_cells: [], out of bounds: bool}
+        """
+        collision_info = {'is_traversable': True, 'blocked_cells': [], 'out_of_bounds': False}
+
+        blocksize = getattr(self.p, 'blocksize', 10.0)
+
+        minx, miny, maxx, maxy = query_shape.bounds
+
+        try:
+            min_gx, min_gy = self.to_index(minx, miny)
+            max_gx, max_gy = self.to_index(maxx, maxy)
+        except Exception as e:
+            print(f"Warning: Grid collision check failed (shape out of bounds): {e}")
+            # Fail closed: if we can't verify the region (e.g., outside the grid),
+            # treat it as blocked rather than silently assuming it's free.
+            collision_info['out_of_bounds'] = True
+            collision_info['is_traversable'] = False
+            return collision_info
+        # Ensure proper ordering (bounds min/max don't guarantee index min/max)
+        min_gx, max_gx = min(min_gx, max_gx), max(min_gx, max_gx)
+        min_gy, max_gy = min(min_gy, max_gy), max(min_gy, max_gy)
+
+        half = blocksize / 2
+
+        for gx in range(min_gx, max_gx + 1):
+            for gy in range(min_gy, max_gy + 1):
+                grid_x = gx * blocksize
+                grid_y = gy * blocksize
+
+                cell_square = shapely_box(grid_x - half, grid_y - half,
+                                  grid_x + half, grid_y + half)
+
+                if query_shape.intersects(cell_square):
+                    # This cell overlaps the agent -> check its properties.
+                    info = self.get_point_path_properties(grid_x, grid_y,
+                                                          traversable=traversable)
+    
+                    if not info["traversable"]:
+                        collision_info['blocked_cells'].append((grid_x, grid_y))
+                        collision_info['is_traversable'] = False
+                        return collision_info
+        else:
+            return collision_info
+
+    def check_shape_properties(self, query_shape, traversable='traversable', cost='cost', goal_allowed='goal_allowed', **kwargs):
+        collision_info = {"blocked_cells": []}
+        cells_visited = []
+        sample_cost = 0.0
+        cells = self.get_cells_in_range(*query_shape.bounds)
+        cell_size = getattr(self.p, 'blocksize', 10.0)
+        half = cell_size / 2.0
+
+        for grid_x, grid_y in cells:
+            cell_center = self.grid[grid_x, grid_y]
+            cx, cy = cell_center
+
+            cell_square = shapely_box(cx - half, cy - half,
+                                    cx + half, cy + half)
+
+            if not query_shape.intersects(cell_square):
+                continue
+
+            info = self.get_point_path_properties(cx, cy, traversable=traversable,
+                                                  cost=cost,
+                                                  goal_allowed=goal_allowed)
+
+            if not info["traversable"]:
+                collision_info["blocked_cells"].append((grid_x, grid_y))
+                return False, float('inf'), collision_info, cells_visited
+            cells_visited.extend((grid_x, grid_y))
+            cell_cost = info.get("cost", 0.0)
+            if cell_cost > 0:
+                sample_cost += cell_cost
+        return True, sample_cost, collision_info, cells_visited
+
+    def check_segment_collision(self, x1, y1, x2, y2, traversable="traversable", **kwargs):
+        """
+        Check the given segment from x1, y1 to x2, y2 for untraversable properties.
+
+        Parameters
+        ----------
+        x1 : numeric
+            Initial x
+        y1 : numeric
+            Initial y
+        x2 : numeric
+            End x.
+        y2 : numeric
+            End y.
+        traversable : str
+            Property to check for traversability. Default is "traversable."
+
+        Returns
+        -------
+        traversable : bool
+            Whether the path is traversable
+        collision_points : list
+            Collision points if not traversable.
+        """
+        collision_points = []
+        try:
+            grid_x1, grid_y1 = self.to_index(x1, y1)
+            grid_x2, grid_y2 = self.to_index(x2, y2)
+        except:
+            collision_points.append((x1, y1))
+            collision_points.append((x2, y2))
+            return False, collision_points
+
+        
+        cell_size = getattr(self.p, 'blocksize', 1.0)
+        if cell_size < 1.0:
+            cells = create_dda_line(grid_x1, grid_y1, grid_x2, grid_y2)
+        else:
+            cells = create_bresenham_line(grid_x1, grid_y1, grid_x2, grid_y2)
+
+        for gx, gy in cells:
+            # Convert cell index back to a world coordinate (cell center).
+            wx = gx * cell_size
+            wy = gy * cell_size
+
+            pt_info = self.get_point_path_properties(wx, wy, traversable=traversable)
+            if not pt_info["traversable"]:
+                collision_points.append((wx, wy))
+                return False, collision_points
+        return True, collision_points
 
     def get(self, x, y, prop, outside="error"):
         """

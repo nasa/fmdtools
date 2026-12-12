@@ -28,48 +28,10 @@ from fmdtools.define.container.state import State
 from fmdtools.define.container.parameter import Parameter
 from fmdtools.define.object.coords import Coords, CoordsParam
 from fmdtools.define.object.coords import create_bresenham_line, create_dda_line
-from fmdtools.define.object.geom import GeomPoint, GeomParameter
+from fmdtools.define.object.geom import GeomPoint, GeomParameter, default_shape_getter
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.base import BaseObject
 from fmdtools.define.special.environment import Environment
-
-
-def default_object_getter(geom_obj, shape_name=None):
-    """
-    Return a buffered (footprint) shape from a Geom object for collision checking.
-
-    Uses specified buffer_name, else first available buffer, else base shape.
-
-    Parameters
-    ----------
-    geom_obj : Geom
-        The geometry object (agent, obstacle, etc.)
-    shape_name : str, optional
-        The specific buffer name to use (e.g., "on", "around", etc).
-        If None, uses the first available buffer.
-
-    Returns
-    -------
-    shape : shapely.geometry
-        The shapely shape to use for collision checks.
-    """
-    try:
-        if hasattr(geom_obj, 'create_shape'):
-            buffer_attrs = getattr(geom_obj.p, 'get_pref_attrs', lambda x: {} )('buffer')
-            if shape_name is not None:
-                # Use specified buffer if present
-                if shape_name in buffer_attrs:
-                    return geom_obj.create_shape(shape_name)
-            if buffer_attrs:
-                # Use the first available buffer
-                first_buffer = list(buffer_attrs.keys())[0]
-                return geom_obj.create_shape(first_buffer)
-            else:
-                # Fall back to base shape if no buffers defined
-                return geom_obj.create_shape()
-    except Exception as e:
-        print(f"Warning: Couldn't create buffered shape: {e}")
-    return None
 
 
 class PathPlannerState(State):
@@ -254,58 +216,6 @@ class PathPlannerBase(BaseObject):
             return self.env.ga
         return None
 
-    def _extract_intersection_point(self, intersection):
-        """
-        Extract a representative point from a shapely geometry intersection.
-        Handles Point, LineString, Polygon, and MultiPart geometries.
-
-        Examples
-        --------
-        >>> from shapely.geometry import Point, LineString
-        >>> pp = PathPlannerBase()
-        >>> pp._extract_intersection_point(Point(3, 4))
-        (3.0, 4.0)
-        >>> pp._extract_intersection_point(LineString([(0, 0), (2, 2)]))
-        (0.0, 0.0)
-        """
-        # Try coords attribute (Point or LineString)
-        try:
-            if hasattr(intersection, 'coords'):
-                coords = list(intersection.coords)
-                if coords:
-                    return coords[0]
-        except (NotImplementedError, AttributeError):
-            pass
-        
-        # Try exterior (Polygon)
-        try:
-            if hasattr(intersection, 'exterior'):
-                coords = list(intersection.exterior.coords)
-                if coords:
-                    return coords[0]
-        except (NotImplementedError, AttributeError):
-            pass
-        
-        # Try geoms (MultiPoint, MultiLineString, MultiPolygon)
-        try:
-            if hasattr(intersection, 'geoms'):
-                geoms = list(intersection.geoms)
-                if geoms:
-                    # Recursively extract from first sub-geometry
-                    return self._extract_intersection_point(geoms[0])
-        except (NotImplementedError, AttributeError):
-            pass
-        
-        # Fallback: use centroid
-        try:
-            if hasattr(intersection, 'centroid'):
-                centroid = intersection.centroid
-                return (centroid.x, centroid.y)
-        except Exception:
-            pass
-        
-        return (0.0, 0.0)
-
 # --- Point-based queries ---
     ## TODO: I want to generalize the feature dictionary so the user can put in names, colors, etc.
     def _query_coords_cell(self, x, y):
@@ -325,7 +235,7 @@ class PathPlannerBase(BaseObject):
         {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
         """
         grid_env = self.env.c if self.is_hybrid() else self.env
-        return grid_env.get_path_properties(x, y)
+        return grid_env.get_point_path_properties(x, y)
 
     def _query_geom_point(self, x, y):
         """
@@ -344,9 +254,9 @@ class PathPlannerBase(BaseObject):
         """
         # Get the GeomArchitecture
         geom_arch = self._get_geom_arch()
-        return geom_arch.get_path_properties(x, y)
+        return geom_arch.get_point_path_properties(x, y)
     
-    def query_point(self, x, y):
+    def query_point(self, x, y, **kwargs):
         """
         Unified hybrid environment point query.
 
@@ -380,10 +290,10 @@ class PathPlannerBase(BaseObject):
         >>> pp.query_point(2,2)
         {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         """
-        return self.env.get_path_properties(x, y)
+        return self.env.get_point_path_properties(x, y, **kwargs)
 
     ## NOTE: Currently True means no collision (space free), this may be confusing for users
-    def check_collision(self, x, y, geom=None, **kwargs):
+    def check_collision(self, x, y, geom=None, traversable='traversable', **kwargs):
         """
         Return True if traversable.
 
@@ -404,12 +314,13 @@ class PathPlannerBase(BaseObject):
         np.True_
         """
         if geom is None:
-            return self.query_point(x, y)["traversable"]
+            return self.query_point(x, y, traversable=traversable)["traversable"]
         return self.check_shape_collision(x, y, geom, **kwargs)[0]
 
-    def check_shape_collision(self, x, y, geom, shape_name="shape", obj_getter=default_object_getter):
+    def check_shape_collision(self, x, y, geom, shape_name="shape",
+                              obj_getter=default_shape_getter, traversable='traversable'):
         """
-        Check if shape at (x,y) collides with obstacles.
+        Check if a given Geom moving to (x,y) collides with obstacles.
         
         Parameters
         ----------
@@ -429,101 +340,28 @@ class PathPlannerBase(BaseObject):
         #print("check_shape_collision called")  # Already printing, so this works.
         if geom is None: # or self.p.agent_radius == 0.0:
             #print("Early return: no geom or zero radius")
-            return self.query_point(x, y)["traversable"], {}
-
+            return self.query_point(x, y, traversable=traversable)["traversable"], {}
         shape = obj_getter(geom, shape_name=shape_name)
         if shape is None: # or self.p.agent_radius == 0.0:
             #print("Early return: failed to get buffered shape or zero radius")
-            return self.query_point(x, y)["traversable"], {}
-
-        collision_info = {"blocked_cells": [], "blocked_geoms": []}
+            return self.query_point(x, y, traversable=traversable)["traversable"], {}
 
         try:
             query_shape = translate(shape, xoff=x, yoff=y)
             #print("Translated shape:", query_shape, query_shape.bounds)
         except Exception as e:
             #print(f"Warning: Could not translate shape: {e}")
-            return self.query_point(x, y)["traversable"], {}
+            return self.query_point(x, y, traversable=traversable)["traversable"], {}
+        coli = self.env.check_shape_collision(query_shape, obj_getter=obj_getter,
+                                              traversable=traversable)
+        return coli['is_traversable'], coli
 
-        if self.is_geom_arch() or self.is_hybrid():
-            #print("Entering geom collision check...")
-            try:
-                geom_arch = self._get_geom_arch()
-                if geom_arch is not None:                    
-                    for geom_name in geom_arch.geoms:
-                        geom_obj = geom_arch.geoms[geom_name]
-                        
-                        # Skip if not a proper geometry object
-                        if not hasattr(geom_obj, 's'):
-                            continue
-                        
-                        # Get traversability from state
-                        traversable = getattr(geom_obj.s, 'traversable', True)
-                        if traversable:
-                            continue
-                        obstacle_shape = obj_getter(geom_obj)
-                        if obstacle_shape is None:
-                            #continue
-                            print(f"Warning: could not build shape for obstacle '{geom_name}'; "
-                              f"treating as collision (fail-closed).")
-                            collision_info["blocked_geoms"].append(geom_name)
-                            return False, collision_info
-                        # Check intersection
-                        #print("Agent shape:", query_shape, query_shape.bounds)
-                        #print("Obstacle shape:", obstacle_shape, obstacle_shape.bounds)
-                        if query_shape.intersects(obstacle_shape):
-                            collision_info["blocked_geoms"].append(geom_name)
-                            return False, collision_info
-            except Exception as e:
-                print(f"Warning: Geometry collision check failed: {e}")
-                traceback.print_exc()
-
-        # ===== GRID COLLISION CHECK =====
-        if self.is_coords() or self.is_hybrid():
-            grid_env = self.env.c if self.is_hybrid() else self.env
-            blocksize = getattr(grid_env.p, 'blocksize', 10.0)
-
-            minx, miny, maxx, maxy = query_shape.bounds
-
-            try:
-                min_gx, min_gy = grid_env.to_index(minx, miny)
-                max_gx, max_gy = grid_env.to_index(maxx, maxy)
-            except Exception as e:
-                print(f"Warning: Grid collision check failed (shape out of bounds): {e}")
-                # Fail closed: if we can't verify the region (e.g., outside the grid),
-                # treat it as blocked rather than silently assuming it's free.
-                collision_info["blocked_cells"].append("out_of_bounds")
-                return False, collision_info
-
-            # Ensure proper ordering (bounds min/max don't guarantee index min/max)
-            min_gx, max_gx = min(min_gx, max_gx), max(min_gx, max_gx)
-            min_gy, max_gy = min(min_gy, max_gy), max(min_gy, max_gy)
-
-            half = blocksize / 2
-
-            for gx in range(min_gx, max_gx + 1):
-                for gy in range(min_gy, max_gy + 1):
-                    grid_x = gx * blocksize
-                    grid_y = gy * blocksize
-
-                    cell_square = shapely_box(grid_x - half, grid_y - half,
-                                      grid_x + half, grid_y + half)
-
-                    if not query_shape.intersects(cell_square):
-                        continue
-
-                    # This cell overlaps the agent -> check its properties.
-                    info = self._query_coords_cell(grid_x, grid_y)
-
-                    if not info["traversable"]:
-                        collision_info["blocked_cells"].append((grid_x, grid_y))
-                        return False, collision_info
-
-        return True, collision_info
 
 
 # --- Segment-level collision ---
-    def _query_segment_shape(self, x1, y1, x2, y2, geom, shape_name="shape", obj_getter=default_object_getter, resolution=None):
+    def _query_segment_shape(self, x1, y1, x2, y2, geom, shape_name="shape",
+                             obj_getter=default_shape_getter, resolution=None,
+                             **kwargs):
         """
         Sweep a shape along a segment, sampling at regular intervals.
 
@@ -568,8 +406,8 @@ class PathPlannerBase(BaseObject):
                         "collision_info": {"blocked_cells": [], "blocked_geoms": []},
                         "cells_visited": set()}
             # Point fallback cost
-            pt1 = self.query_point(x1, y1)
-            pt2 = self.query_point(x2, y2)
+            pt1 = self.query_point(x1, y1, **kwargs)
+            pt2 = self.query_point(x2, y2, **kwargs)
             c1 = pt1["cost"] if pt1["cost"] > 0 else 1.0
             c2 = pt2["cost"] if pt2["cost"] > 0 else 1.0
             avg = 0.5 * (c1 + c2)
@@ -598,70 +436,22 @@ class PathPlannerBase(BaseObject):
                         "collision_info": collision_info, "cells_visited": cells_visited}
 
             # --- Check grid cells (Coords / Hybrid) ---
-            sample_cost = 0.0
-            if self.is_coords() or self.is_hybrid():
-                grid_env = self.env.c if self.is_hybrid() else self.env
-                cells = grid_env.get_cells_in_range(*query_shape.bounds)
-                cell_size = getattr(grid_env.p, 'blocksize', 10.0)
-                half = cell_size / 2.0
-
-                for grid_x, grid_y in cells:
-                    cell_center = grid_env.grid[grid_x, grid_y]
-                    cx, cy = cell_center
-
-                    cell_square = shapely_box(cx - half, cy - half,
-                                            cx + half, cy + half)
-
-                    if not query_shape.intersects(cell_square):
-                        continue
-
-                    info = self._query_coords_cell(cx, cy)
-
-                    if not info["traversable"]:
-                        collision_info["blocked_cells"].append((grid_x, grid_y))
-                        return {"traversable": False, "cost": float('inf'),
-                                "collision_info": collision_info,
-                                "cells_visited": cells_visited}
-
-                    cells_visited.add((grid_x, grid_y))
-                    cell_cost = info.get("cost", 0.0)
-                    if cell_cost > 0:
-                        sample_cost += cell_cost
-
-            # --- Check geom obstacles (GeomArchitecture / Hybrid) ---
-            if self.is_geom_arch() or self.is_hybrid():
-                geom_arch = self._get_geom_arch()
-                if geom_arch is not None:
-                    for geom_name, geom_obj in geom_arch.geoms.items():
-                        if not hasattr(geom_obj, 's'):
-                            continue
-                        traversable = getattr(geom_obj.s, 'traversable', True)
-                        if traversable:
-                            # Could still have a cost associated
-                            obs_shape = obj_getter(geom_obj)
-                            if obs_shape is not None and query_shape.intersects(obs_shape):
-                                obs_cost = getattr(geom_obj.s, 'cost', 0.0)
-                                if obs_cost > 0:
-                                    sample_cost += obs_cost
-                            continue
-
-                        # Non-traversable obstacle
-                        obs_shape = obj_getter(geom_obj)
-                        if obs_shape is not None and query_shape.intersects(obs_shape):
-                            collision_info["blocked_geoms"].append(geom_name)
-                            return {"traversable": False, "cost": float('inf'),
-                                    "collision_info": collision_info,
-                                    "cells_visited": cells_visited}
+            t, c, coli, cells = self.env.check_shape_properties(query_shape, obj_getter=obj_getter, **kwargs)
+            if not t:
+                return {"traversable": t, "cost": total_cost,
+                        "collision_info": collision_info, "cells_visited": cells_visited}
 
             # Weight the sample cost by the step distance
             # Use 1.0 as baseline if sample_cost is 0 (free space has unit cost)
-            effective_cost = sample_cost if sample_cost > 0 else 1.0
+            effective_cost = c if c > 0 else 1.0
             total_cost += effective_cost * step_dist
 
         return {"traversable": True, "cost": total_cost,
                 "collision_info": collision_info, "cells_visited": cells_visited}
 
-    def check_segment_collision(self, x1, y1, x2, y2, geom=None, shape_name="shape", obj_getter=default_object_getter, resolution=None):
+    def check_segment_collision(self, x1, y1, x2, y2, geom=None, shape_name="shape",
+                                obj_getter=default_shape_getter, resolution=None,
+                                traversable='traversable'):
         """
         Check if a line segment from (x1, y1) to (x2, y2) is collision-free.
         
@@ -693,68 +483,11 @@ class PathPlannerBase(BaseObject):
                                             shape_name=shape_name,
                                             resolution=resolution)
             return result["traversable"], result["collision_info"]
+        else:
+            return self.env.check_segment_collision(x1, y1, x2, y2,
+                                                    traversable=traversable,
+                                                    obj_getter=obj_getter)
 
-        # --- Point-based collision check ---
-        collision_points = []
-
-        # For Coords (grid) environments
-        if self.is_coords() or self.is_hybrid():
-            grid_env = self.env.c if self.is_hybrid() else self.env
-            try:
-                grid_x1, grid_y1 = grid_env.to_index(x1, y1)
-                grid_x2, grid_y2 = grid_env.to_index(x2, y2)
-            except:
-                collision_points.append((x1, y1))
-                collision_points.append((x2, y2))
-                return False, collision_points
-
-            
-            cell_size = getattr(grid_env.p, 'blocksize', 1.0)
-            if cell_size < 1.0:
-                cells = create_dda_line(grid_x1, grid_y1, grid_x2, grid_y2)
-            else:
-                cells = create_bresenham_line(grid_x1, grid_y1, grid_x2, grid_y2)
-
-            for gx, gy in cells:
-                # Convert cell index back to a world coordinate (cell center).
-                wx = gx * cell_size
-                wy = gy * cell_size
-
-                pt_info = self.query_point(wx, wy)
-
-                if not pt_info["traversable"]:
-                    collision_points.append((wx, wy))
-                    return False, collision_points
-
-        # For Geom / GeomArchitecture / Hybrid environments
-        if self.is_geom_arch() or self.is_hybrid():
-            segment = ShapelyLineString([(x1, y1), (x2, y2)])
-            geom_arch = self._get_geom_arch()
-
-            if geom_arch is not None:
-                for geom_name, geom_obj in geom_arch.geoms.items():
-                    if not hasattr(geom_obj, 's'):
-                        continue
-
-                    traversable = getattr(geom_obj.s, "traversable", True)
-                    if traversable:
-                        continue
-
-                    shape = obj_getter(geom_obj)
-                    if shape is None:
-                        continue
-
-                    if segment.intersects(shape):
-                        intersection = segment.intersection(shape)
-                        collision_pt = self._extract_intersection_point(intersection)
-                        if collision_pt:
-                            collision_points.append(collision_pt)
-                        return False, collision_points
-
-        return True, collision_points
-
-
-# --- Goal/path validation ---
     def check_goal_feasible(self, goal, geom=None, **kwargs):
         """
         Check whether goal is feasible for a shaped agent.

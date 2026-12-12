@@ -24,11 +24,12 @@ specific language governing permissions and limitations under the License.
 """
 
 import numpy as np
+from shapely.geometry import LineString as ShapelyLineString
 
 from fmdtools.define.architecture.base import Architecture
 from fmdtools.define.container.parameter import Parameter
 from fmdtools.analyze.common import setup_plot, handle_legend
-from fmdtools.define.object.geom import BaseGeom, GeomJSON
+from fmdtools.define.object.geom import BaseGeom, GeomJSON, default_shape_getter, extract_intersection_point
 from fmdtools.define.object.geom import ExPoint, ExLine, ExPoly
 from fmdtools.define.block.base import Block
 
@@ -281,9 +282,9 @@ class GeomArchitecture(Architecture):
     def copy(self, flex_to_copy=["geom"], **kwargs):
         return super().copy(flex_to_copy=flex_to_copy, **kwargs)
 
-    def get_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
+    def get_point_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
         """
-        Get path-related properties from the Coords object.
+        Get path-related properties from the Coords object at the given point.
 
         Parameters
         ----------
@@ -333,6 +334,97 @@ class GeomArchitecture(Architecture):
                 "traversable": np.bool(all_traversable),
                 "goal_allowed": np.bool(all_goal_allowed)}
 
+    def check_shape_collision(self, shape, traversable='traversable', obj_getter=default_shape_getter):
+        """
+        Check a given shapely shape (not geom) against colliding with a geom.
+
+        Parameters
+        ----------
+        shape : shape
+            Shapely shape.
+        traversable : str, optional
+            Property to check for traversability. The default is 'traversable'.
+        obj_getter : method, optional
+            What shape to check from the geom. The default is default_shape_getter.
+
+        Returns
+        -------
+        collision_info : dict
+            Dictionary with form {is_traversable: bool, blocked_geoms: []}
+        """
+        collision_info = {'is_traversable': True, 'blocked_geoms': []}
+        for geom_name in self.geoms:
+            geom_obj = self.geoms[geom_name]
+            
+            # Skip if not a proper geometry object
+            if not hasattr(geom_obj, 's'):
+                continue
+            
+            # Get traversability from state
+            is_traversable = getattr(geom_obj.s, traversable, True)
+            if not is_traversable:
+                obstacle_shape = obj_getter(geom_obj)
+                if obstacle_shape is None:
+                    #continue
+                    print(f"Warning: could not build shape for obstacle '{geom_name}'; "
+                      f"treating as collision (fail-closed).")
+                    collision_info['blocked_geoms'].append(geom_name)
+                    collision_info['is_traversable'] = False
+                    return collision_info
+                if shape.intersects(obstacle_shape):
+                    collision_info['blocked_geoms'].append(geom_name)
+                    collision_info['is_traversable'] = False
+                    return collision_info
+        return collision_info
+
+    def check_segment_collision(self, x1, y1, x2, y2,
+                                traversable='traversable',
+                                obj_getter=default_shape_getter):
+        collision_points = []
+        segment = ShapelyLineString([(x1, y1), (x2, y2)])
+        for geom_name, geom_obj in self.geoms.items():
+            if not hasattr(geom_obj, 's'):
+                continue
+
+            is_traversable = getattr(geom_obj.s, traversable, True)
+            if is_traversable:
+                continue
+
+            shape = obj_getter(geom_obj)
+            if shape is None:
+                continue
+
+            if segment.intersects(shape):
+                intersection = segment.intersection(shape)
+                collision_pt = extract_intersection_point(intersection)
+                if collision_pt:
+                    collision_points.append(collision_pt)
+                return False, collision_points
+        return True, collision_points
+
+    def check_shape_properties(self, query_shape, traversable='traversable', obj_getter=default_shape_getter):
+        sample_cost = 0.0
+        cells_visited = []
+        collision_info = {'blocked_geoms': []}
+        for geom_name, geom_obj in self.geoms.items():
+            if not hasattr(geom_obj, 's'):
+                continue
+            is_traversable = getattr(geom_obj.s, traversable, True)
+            if is_traversable:
+                # Could still have a cost associated
+                obs_shape = obj_getter(geom_obj)
+                if obs_shape is not None and query_shape.intersects(obs_shape):
+                    obs_cost = getattr(geom_obj.s, 'cost', 0.0)
+                    if obs_cost > 0:
+                        sample_cost += obs_cost
+                continue
+
+            # Non-traversable obstacle
+            obs_shape = obj_getter(geom_obj)
+            if obs_shape is not None and query_shape.intersects(obs_shape):
+                collision_info["blocked_geoms"].append(geom_name)
+                return False, float('inf'), collision_info, cells_visited 
+        return True, sample_cost, collision_info, cells_visited
 
 class ExGeomArch(GeomArchitecture):
     """Example Geometric Architecture for testing etc."""
