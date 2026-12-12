@@ -268,6 +268,31 @@ class Environment(CommsFlow):
         return True, []
 
     def check_shape_properties(self, query_shape, obj_getter=default_shape_getter, **kwargs):
+        """
+        Get cost/traversability properties of the environment intersecting with the shape.
+
+        Parameters
+        ----------
+        query_shape : shapely shape
+            Shapely object to check against.
+        traversable : str, optional
+            Whether the current state is traversable. The default is 'traversable'.
+        cost : str
+            Attribute to use as the cost property. The default is 'cost'.
+        obj_getter : function, optional
+            Method defining what shapes to get. The default is default_shape_getter.
+
+        Returns
+        -------
+        is_traversable: bool
+            Whether the location is traversable.
+        sample_cost : float
+            Sample cost of traversing the shape.
+        collision_info : dict
+            Information related to any collision.
+        cells_visited : list
+            List of cells visited.
+        """
         collision_info = {}
         cells_visited = []
         sample_cost = 0.0

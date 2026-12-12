@@ -18,16 +18,11 @@ specific language governing permissions and limitations under the License.
 """
 
 import math
-import traceback
-from shapely.geometry import Point as ShapelyPoint              ## NOTE: maybe use GeomPoint instead
-from shapely.geometry import LineString as ShapelyLineString    ## NOTE: maybe use GeomLine instead
-from shapely.geometry import box as shapely_box
 from shapely.affinity import translate
 
 from fmdtools.define.container.state import State
 from fmdtools.define.container.parameter import Parameter
 from fmdtools.define.object.coords import Coords, CoordsParam
-from fmdtools.define.object.coords import create_bresenham_line, create_dda_line
 from fmdtools.define.object.geom import GeomPoint, GeomParameter, default_shape_getter
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.base import BaseObject
@@ -69,8 +64,7 @@ class PathPlannerParameter(Parameter):
 
 class PathPlannerBase(BaseObject):
     """
-    Universal base path planner for both Coords (grid) and Geom/GeomArchitecture (continuous)
-    environments.
+    Universal base path planner for Coords, GeomArchs, and Environments.
 
     Users can supply a custom cost function via:
         planner.cost_function = fn
@@ -79,6 +73,23 @@ class PathPlannerBase(BaseObject):
         fn(path, planner)  -> float
         fn(path)           -> float
         fn(segment_costs)  -> float
+
+    Examples
+    --------
+    The path planner relies on methods in their respective classes with consistent behavior:
+    >>> ega = ExampleGeomArch()
+    >>> # Inside the small circle at (8,8)
+    >>> ega.get_point_path_properties(8,8)
+    {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
+    >>> # Outside the circle
+    >>> ega.get_point_path_properties(1,1)
+    {'cost': 0.0, 'traversable': np.True_, 'goal_allowed': np.True_}
+
+    >>> ec = ExampleGrid()
+    >>> ec.get_point_path_properties(2,2)
+    {'traversable': np.False_, 'cost': inf, 'goal_allowed': np.False_}
+    >>> ec.get_point_path_properties(9,9)
+    {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
     """
 
     __slots__ = ('env', 'cost_function',
@@ -131,130 +142,6 @@ class PathPlannerBase(BaseObject):
         if self.env is None:
             raise RuntimeError("Environment not initialized. Call init_environment() first.")
         return self.env
-
-
-# --- Environment type detection ---
-    def is_coords(self):
-        """
-        Returns True if current environment is Coords.
-
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
-        >>> pp.is_coords()
-        True
-        >>> pp.init_environment(ExampleGeomArch())
-        >>> pp.is_coords()
-        False
-        >>> pp.init_environment(ExampleHybrid())
-        >>> pp.is_coords()
-        False
-        """
-        return isinstance(self.env, Coords)
-
-    def is_geom_arch(self):
-        """
-        Returns True if current environment is GeomArchitecture.
-
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGeomArch())
-        >>> pp.is_geom_arch()
-        True
-        >>> pp.init_environment(ExampleGrid())
-        >>> pp.is_geom_arch()
-        False
-        >>> pp.init_environment(ExampleHybrid())
-        >>> pp.is_geom_arch()
-        False
-        """
-        return isinstance(self.env, GeomArchitecture)
-
-    def is_hybrid(self):
-        """
-        Returns True if environment is hybrid (has both grid and geoms).
-
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleHybrid())
-        >>> pp.is_hybrid()
-        True
-        >>> pp.init_environment(ExampleGrid())
-        >>> pp.is_hybrid()
-        False
-        """
-        return isinstance(self.env, Environment)
-
-    def _get_geom_arch(self):
-        """
-        Get the GeomArchitecture from the environment.
-        
-        Returns
-        -------
-        GeomArchitecture or None
-            The geometry architecture, or None if not available
-        
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGeomArch())
-        >>> pp._get_geom_arch() is pp.env
-        True
-        >>> pp.init_environment(ExampleHybrid())
-        >>> isinstance(pp._get_geom_arch(), ExampleGeomArch)
-        True
-        >>> pp.init_environment(ExampleGrid())
-        >>> pp._get_geom_arch() is None
-        True
-        """
-        if self.is_geom_arch():
-            return self.env
-        elif self.is_hybrid():
-            return self.env.ga
-        return None
-
-# --- Point-based queries ---
-    ## TODO: I want to generalize the feature dictionary so the user can put in names, colors, etc.
-    def _query_coords_cell(self, x, y):
-        """
-        Aggregate obstacle behavior from CoordsParam attributes.
-
-        Each feature in coords.p.<name> must be a dict:
-            {cost, traversable, goal_allowed}
-
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
-        >>> pp._query_coords_cell(2,2)
-        {'traversable': np.False_, 'cost': inf, 'goal_allowed': np.False_}
-        >>> pp._query_coords_cell(9,9)
-        {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
-        """
-        grid_env = self.env.c if self.is_hybrid() else self.env
-        return grid_env.get_point_path_properties(x, y)
-
-    def _query_geom_point(self, x, y):
-        """
-        Query a point against all geometries using GeomArchitecture.all_at().
-
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGeomArch())
-        >>> # Inside the small circle at (8,8)
-        >>> pp._query_geom_point(8,8)
-        {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
-        >>> # Outside the circle
-        >>> pp._query_geom_point(1,1)
-        {'cost': 0.0, 'traversable': np.True_, 'goal_allowed': np.True_}
-        """
-        # Get the GeomArchitecture
-        geom_arch = self._get_geom_arch()
-        return geom_arch.get_point_path_properties(x, y)
     
     def query_point(self, x, y, **kwargs):
         """
@@ -355,8 +242,6 @@ class PathPlannerBase(BaseObject):
         coli = self.env.check_shape_collision(query_shape, obj_getter=obj_getter,
                                               traversable=traversable)
         return coli['is_traversable'], coli
-
-
 
 # --- Segment-level collision ---
     def _query_segment_shape(self, x1, y1, x2, y2, geom, shape_name="shape",

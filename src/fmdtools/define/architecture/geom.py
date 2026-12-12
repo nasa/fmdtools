@@ -380,6 +380,31 @@ class GeomArchitecture(Architecture):
     def check_segment_collision(self, x1, y1, x2, y2,
                                 traversable='traversable',
                                 obj_getter=default_shape_getter):
+        """
+        Check that a segment does/does not colide with shapes.
+
+        Parameters
+        ----------
+        x1 : numeric
+            Initial x
+        y1 : numeric
+            Initial y
+        x2 : numeric
+            End x.
+        y2 : numeric
+            End y.
+        traversable : str, optional
+            Property defining traversablility. The default is 'traversable'.
+        obj_getter : method, optional
+            Method defining what shape to get. The default is default_shape_getter.
+
+        Returns
+        -------
+        is_traversable : bool
+            Whether or not the segment is traversable.
+        collision_points : list
+            List of points the segment collides with.
+        """
         collision_points = []
         segment = ShapelyLineString([(x1, y1), (x2, y2)])
         for geom_name, geom_obj in self.geoms.items():
@@ -402,7 +427,33 @@ class GeomArchitecture(Architecture):
                 return False, collision_points
         return True, collision_points
 
-    def check_shape_properties(self, query_shape, traversable='traversable', obj_getter=default_shape_getter):
+    def check_shape_properties(self, query_shape, traversable='traversable', cost='cost',
+                               obj_getter=default_shape_getter):
+        """
+        Get cost/traversability properties of geometries intersecting with the shape.
+
+        Parameters
+        ----------
+        query_shape : shapely shape
+            Shapely object to check against.
+        traversable : str, optional
+            Whether the current state is traversable. The default is 'traversable'.
+        cost : str
+            Attribute to use as the cost property. The default is 'cost'.
+        obj_getter : function, optional
+            Method defining what shapes to get. The default is default_shape_getter.
+
+        Returns
+        -------
+        is_traversable: bool
+            Whether the location is traversable.
+        sample_cost : float
+            Sample cost of traversing the shape.
+        collision_info : dict
+            Information related to any collision.
+        cells_visited : list
+            List of cells visited (empty since GeomArchs don't have cells).
+        """
         sample_cost = 0.0
         cells_visited = []
         collision_info = {'blocked_geoms': []}
@@ -414,7 +465,7 @@ class GeomArchitecture(Architecture):
                 # Could still have a cost associated
                 obs_shape = obj_getter(geom_obj)
                 if obs_shape is not None and query_shape.intersects(obs_shape):
-                    obs_cost = getattr(geom_obj.s, 'cost', 0.0)
+                    obs_cost = getattr(geom_obj.s, cost, 0.0)
                     if obs_cost > 0:
                         sample_cost += obs_cost
                 continue
