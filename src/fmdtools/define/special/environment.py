@@ -279,7 +279,7 @@ class Environment(CommsFlow):
             if not t:
                 return t, sample_cost, collision_info, cells_visited
         if hasattr(self, 'ga'):
-            t, c, coli, cells = self.c.check_shape_properties(query_shape, **kwargs)
+            t, c, coli, cells = self.ga.check_shape_properties(query_shape, **kwargs)
             collision_info.update(coli)
             sample_cost += c
             cells_visited.extend(cells)
