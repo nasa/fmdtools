@@ -154,7 +154,7 @@ class BaseObject(metaclass=BaseType):
 
     >>> ex = ExampleObject()
     >>> ex.roletypes
-    ['container']
+    ['container', 'object']
     >>> ex.containers
     ('s',)
     >>> ex.s
@@ -216,7 +216,7 @@ class BaseObject(metaclass=BaseType):
     """
 
     __slots__ = ('name', 'indicators', 'track', 'root', 'mutables', '_mutobjs')
-    roletypes = ['container']
+    roletypes = ['container', 'object']
     rolevars = []
     immutable_roles = ['p']
     flexible_roles = []

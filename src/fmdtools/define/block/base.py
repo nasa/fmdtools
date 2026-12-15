@@ -846,7 +846,7 @@ class Block(Simulable):
 
     __slots__ = ['s', 'm']
     default_track = ['s', 'm', 'r', 't', 'i']
-    roletypes = ['container', 'flow']
+    roletypes = ['container', 'flow', 'object', 'arch']
     check_dict_creation = True
 
     def __init__(self, name='', flows={}, h={}, update_rng=True, **kwargs):
@@ -867,7 +867,7 @@ class Block(Simulable):
             flows = {self.flownames.get(fn, fn): flow for fn, flow in flows.items()}
         flows = {**flows}
 
-        Simulable.__init__(self, name=name, roletypes=['container', 'flow'],
+        Simulable.__init__(self, name=name, roletypes=['container', 'flow', 'object'],
                            **{**kwargs,**flows})
         # send flows from block level to arch level
         if 'arch' in self.roletypes:

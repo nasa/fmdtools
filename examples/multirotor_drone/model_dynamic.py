@@ -30,7 +30,7 @@ from fmdtools.define.container.time import Time
 from fmdtools.define.container.mode import Mode
 from fmdtools.define.block.function import Function
 from fmdtools.define.architecture.function import FunctionArchitecture
-from fmdtools.define.environment import Environment
+from fmdtools.define.special.environment import Environment
 from fmdtools.define.object.coords import Coords, CoordsParam
 import fmdtools.sim as fs
 

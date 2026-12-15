@@ -95,6 +95,7 @@ class Architecture(Simulable):
                  '_simflows', 'graph', 'staticsims', 'dynamicsims',
                  'staticflows', 'update_rng']
     flexible_roles = ['flow']
+    roletypes = ['container', 'object']
     roletype = 'arch'
 
     def __init__(self, *args, h={}, update_rng=True, **kwargs):

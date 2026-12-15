@@ -506,8 +506,7 @@ class FunctionArchitecture(Architecture):
     __slots__ = ['fxns']
     default_track = ('fxns', 'flows', 'i')
     default_name = 'model'
-    flexible_roles = ['flow', 'fxn']
-    roletypes = ['container']
+    flexible_roles = Architecture.flexible_roles + ['fxn']
     rolename = 'fa'
     container_m = Mode
 

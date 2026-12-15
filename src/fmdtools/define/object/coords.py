@@ -32,6 +32,7 @@ import pandas as pd
 from typing import ClassVar
 
 import numpy as np
+from shapely.geometry import box as shapely_box
 from matplotlib import pyplot as plt
 from matplotlib import colormaps, cm
 from matplotlib.colors import to_rgba, ListedColormap, TABLEAU_COLORS
@@ -273,7 +274,7 @@ class BaseCoords(BaseObject):
         """
         return self.grid[self.to_index(*args)]
 
-    def get_properties(self, x, y):
+    def get_properties(self, x, y, properties=None):
         """
         Return a dictionary of all properties (features/states) at an x-y location.
 
@@ -283,6 +284,8 @@ class BaseCoords(BaseObject):
             x-location to get from.
         y : number
             y-location to get the properties from
+        properties : list or dict
+            Properties to get. If dict provided, values are the "outside" argument.
 
         Returns
         -------
@@ -295,10 +298,216 @@ class BaseCoords(BaseObject):
         >>> ex.get_properties(0, 0)
         {'a': np.False_, 'v': np.float64(10.0), 'st': np.float64(0.0)}
         """
-        properties = {}
-        for prop in self.properties:
-            properties[prop] = self.get(x, y, prop)
-        return properties
+        props = {}
+        if properties is None:
+            properties = self.properties
+        if isinstance(properties, dict):
+            for prop in properties:
+                props[prop] = self.get(x, y, prop, outside=properties[prop])
+        else:
+            for prop in properties:
+                props[prop] = self.get(x, y, prop)
+        return props
+
+    def get_point_path_properties(self, x, y, traversable='traversable', cost='cost', goal_allowed='goal_allowed'):
+        """
+        Get path-related properties from the Coords object at the given point.
+
+        Parameters
+        ----------
+        x : number
+            x-location to get from.
+        y : number
+            y-location to get the properties from
+        traversable : str, optional
+            Property defining path traversability. The default is 'traversable'.
+        cost : str, optional
+            Property defining path cost. The default is 'cost'.
+        goal_allowed : str, optional
+            Property defining the ability for a point to be a goal. The default is 'goal_allowed'.
+
+        Returns
+        -------
+        props : dict
+            Path planning-related properties {traversable, cost, goal_allowed}.
+        """
+        props_to_get = {traversable: 'traversable', cost: 'cost', goal_allowed: 'goal_allowed'}
+        prop_defaults = {traversable: True, cost: 1.0, goal_allowed: True}
+        props_returned = self.get_properties(x, y, properties=prop_defaults)
+        props = {}
+        for prop, prop_return in props_to_get.items():
+            props[prop_return] = props_returned[prop]
+        if not props['traversable']:
+            props['cost'] = np.inf
+        return props
+
+    def get_path_bounds(self, **kwargs):
+        """Get path planning bounds for the coordinate environment."""
+        bs = getattr(self.p, 'blocksize', 1.0)
+        return (0.0, 0.0, self.p.x_size * bs, self.p.y_size * bs)
+
+    def check_shape_collision(self, query_shape, traversable='traversable', **kwargs):
+        """
+        Check for collision between the provided shape and grid properties.
+
+        Parameters
+        ----------
+        query_shape : shapely shape
+            Shape to query against.
+        **kwargs : kwargs
+            Properties to query for traversability (e.g., traversability='property')
+
+        Returns
+        -------
+        collision_info : dict
+            Dictionary with form {is_traversable: bool, blocked_cells: [], out of bounds: bool}
+        """
+        collision_info = {'is_traversable': True, 'blocked_cells': [], 'out_of_bounds': False}
+
+        blocksize = getattr(self.p, 'blocksize', 10.0)
+
+        minx, miny, maxx, maxy = query_shape.bounds
+
+        try:
+            min_gx, min_gy = self.to_index(minx, miny)
+            max_gx, max_gy = self.to_index(maxx, maxy)
+        except Exception as e:
+            print(f"Warning: Grid collision check failed (shape out of bounds): {e}")
+            # Fail closed: if we can't verify the region (e.g., outside the grid),
+            # treat it as blocked rather than silently assuming it's free.
+            collision_info['out_of_bounds'] = True
+            collision_info['is_traversable'] = False
+            return collision_info
+        # Ensure proper ordering (bounds min/max don't guarantee index min/max)
+        min_gx, max_gx = min(min_gx, max_gx), max(min_gx, max_gx)
+        min_gy, max_gy = min(min_gy, max_gy), max(min_gy, max_gy)
+
+        half = blocksize / 2
+
+        for gx in range(min_gx, max_gx + 1):
+            for gy in range(min_gy, max_gy + 1):
+                grid_x = gx * blocksize
+                grid_y = gy * blocksize
+
+                cell_square = shapely_box(grid_x - half, grid_y - half,
+                                  grid_x + half, grid_y + half)
+
+                if query_shape.intersects(cell_square):
+                    # This cell overlaps the agent -> check its properties.
+                    info = self.get_point_path_properties(grid_x, grid_y,
+                                                          traversable=traversable)
+    
+                    if not info["traversable"]:
+                        collision_info['blocked_cells'].append((grid_x, grid_y))
+                        collision_info['is_traversable'] = False
+                        return collision_info
+        else:
+            return collision_info
+
+    def check_shape_properties(self, query_shape, traversable='traversable', cost='cost', goal_allowed='goal_allowed', **kwargs):
+        """
+        Get cost/traversability properties of geometries intersecting with the shape.
+
+        Parameters
+        ----------
+        query_shape : shapely shape
+            Shapely object to check against.
+        traversable : str, optional
+            Whether the current state is traversable. The default is 'traversable'.
+        cost : str
+            Attribute to use as the cost property. The default is 'cost'.
+
+        Returns
+        -------
+        is_traversable: bool
+            Whether the location is traversable.
+        sample_cost : float
+            Sample cost of traversing the shape.
+        collision_info : dict
+            Information related to any collision.
+        cells_visited : list
+            List of cells visited (empty since GeomArchs don't have cells).
+        """
+        collision_info = {"blocked_cells": []}
+        cells_visited = []
+        sample_cost = 0.0
+        cells = self.get_cells_in_range(*query_shape.bounds)
+        cell_size = getattr(self.p, 'blocksize', 10.0)
+        half = cell_size / 2.0
+
+        for grid_x, grid_y in cells:
+            cell_center = self.grid[grid_x, grid_y]
+            cx, cy = cell_center
+
+            cell_square = shapely_box(cx - half, cy - half,
+                                    cx + half, cy + half)
+
+            if not query_shape.intersects(cell_square):
+                continue
+
+            info = self.get_point_path_properties(cx, cy, traversable=traversable,
+                                                  cost=cost,
+                                                  goal_allowed=goal_allowed)
+
+            if not info["traversable"]:
+                collision_info["blocked_cells"].append((grid_x, grid_y))
+                return False, float('inf'), collision_info, cells_visited
+            cells_visited.extend((grid_x, grid_y))
+            cell_cost = info.get("cost", 0.0)
+            if cell_cost > 0:
+                sample_cost += cell_cost
+        return True, sample_cost, collision_info, cells_visited
+
+    def check_segment_collision(self, x1, y1, x2, y2, traversable="traversable", **kwargs):
+        """
+        Check the given segment from x1, y1 to x2, y2 for untraversable properties.
+
+        Parameters
+        ----------
+        x1 : numeric
+            Initial x
+        y1 : numeric
+            Initial y
+        x2 : numeric
+            End x.
+        y2 : numeric
+            End y.
+        traversable : str
+            Property to check for traversability. Default is "traversable."
+
+        Returns
+        -------
+        traversable : bool
+            Whether the path is traversable
+        collision_points : list
+            Collision points if not traversable.
+        """
+        collision_points = []
+        try:
+            grid_x1, grid_y1 = self.to_index(x1, y1)
+            grid_x2, grid_y2 = self.to_index(x2, y2)
+        except:
+            collision_points.append((x1, y1))
+            collision_points.append((x2, y2))
+            return False, collision_points
+
+        
+        cell_size = getattr(self.p, 'blocksize', 1.0)
+        if cell_size < 1.0:
+            cells = create_dda_line(grid_x1, grid_y1, grid_x2, grid_y2)
+        else:
+            cells = create_bresenham_line(grid_x1, grid_y1, grid_x2, grid_y2)
+
+        for gx, gy in cells:
+            # Convert cell index back to a world coordinate (cell center).
+            wx = gx * cell_size
+            wy = gy * cell_size
+
+            pt_info = self.get_point_path_properties(wx, wy, traversable=traversable)
+            if not pt_info["traversable"]:
+                collision_points.append((wx, wy))
+                return False, collision_points
+        return True, collision_points
 
     def get(self, x, y, prop, outside="error"):
         """
@@ -597,6 +806,43 @@ class BaseCoords(BaseObject):
                     n_point[0] >= self.p.x_size or n_point[1] >= self.p.y_size):
                 neighbors.append(self.grid[n_point[0], n_point[1]])
         return neighbors
+
+    def get_cells_in_range(self, minx, miny, maxx, maxy):
+        """
+        Get all grid cells that overlap a given bounding box.
+
+        This is efficient for determining which cells need to be checked.
+
+        Parameters
+        ----------
+        minx : float
+            Minimum x of bounding box
+        miny : float
+            Minimum y of bounding box
+        maxx : float
+            Maximum x of bounding box
+        maxy : float
+            Maximum y of bounding box
+
+        Returns
+        -------
+        set of (grid_x, grid_y) tuples
+            All grid cells overlapping the bounding box
+        """
+        # Convert to grid indices
+        grid_x_min, grid_y_min = self.to_index(minx, miny)
+        grid_x_max, grid_y_max = self.to_index(maxx, maxy)
+        
+        # Ensure proper ordering
+        grid_x_min, grid_x_max = min(grid_x_min, grid_x_max), max(grid_x_min, grid_x_max)
+        grid_y_min, grid_y_max = min(grid_y_min, grid_y_max), max(grid_y_min, grid_y_max)
+        
+        cells = set()
+        for gx in range(grid_x_min, grid_x_max + 1):
+            for gy in range(grid_y_min, grid_y_max + 1):
+                cells.add((gx, gy))
+        
+        return cells
 
     def in_range(self, x, y):
         """
@@ -1844,6 +2090,128 @@ class MetricCoords(BaseCoords):
         """
         self.values.append(name)
         setattr(self, name, calc_metric(arr, method=method, args=args))
+
+
+# --- Geometric helpers ---
+def create_bresenham_line(x0, y0, x1, y1):
+    """
+    Generate all grid cells a line segment passes through using Bresenham's algorithm.
+
+    Works for integer grid coordinates only (faster than dda).
+
+    Returns
+    -------
+    list of (x, y) grid cell coordinates
+
+    Examples
+    --------
+    >>> create_bresenham_line(0, 0, 3, 0)
+    [(0, 0), (1, 0), (2, 0), (3, 0)]
+    >>> create_bresenham_line(0, 0, 3, 3)
+    [(0, 0), (1, 1), (2, 2), (3, 3)]
+    >>> create_bresenham_line(2, 2, 2, 2)
+    [(2, 2)]
+    >>> create_bresenham_line(0, 0, -2, 0)
+    [(0, 0), (-1, 0), (-2, 0)]
+    """
+    cells = []
+    dx = abs(x1 - x0)
+    dy = abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx - dy
+    
+    x, y = x0, y0
+    
+    while True:
+        cells.append((x, y))
+        
+        if x == x1 and y == y1:
+            break
+        
+        e2 = 2 * err
+        if e2 > -dy:
+            err -= dy
+            x += sx
+        if e2 < dx:
+            err += dx
+            y += sy
+    
+    return cells
+
+def create_dda_line(x0, y0, x1, y1):
+    """
+    Generate all grid cells that a line segment passes through using DDA.
+
+    Works for floating-point grid coordinates.
+    
+    Parameters
+    ----------
+    x0, y0, x1, y1 : float
+        Line endpoints as integer grid cell indices
+
+    Returns
+    -------
+    list of unique (grid_x, grid_y) cell coordinates
+
+    Examples
+    >>> sorted(create_dda_line(0, 0, 0, 0))
+    [(0, 0)]
+    >>> sorted(create_dda_line(0, 0, 3, 0))
+    [(0, 0), (1, 0), (2, 0), (3, 0)]
+    >>> sorted(create_dda_line(0, 0, 0, 3))
+    [(0, 0), (0, 1), (0, 2), (0, 3)]
+    >>> sorted(create_dda_line(0, 0, 2, 2))
+    [(0, 0), (0, 1), (1, 1), (1, 2), (2, 2)]
+    """
+    cells = set()
+    
+    dx = x1 - x0
+    dy = y1 - y0
+    
+    grid_x = int(x0)
+    grid_y = int(y0)
+    cells.add((grid_x, grid_y))
+    
+    if dx == 0 and dy == 0:
+        return list(cells)
+    
+    step_x = 1 if dx > 0 else -1 if dx < 0 else 0
+    step_y = 1 if dy > 0 else -1 if dy < 0 else 0
+    
+    # Distance to next grid line (in parameter t space, 0 to 1)
+    if dx != 0:
+        t_max_x = (grid_x + (1 if dx > 0 else 0) - x0) / dx
+        t_delta_x = 1.0 / abs(dx)
+    else:
+        t_max_x = float('inf')
+        t_delta_x = float('inf')
+    
+    if dy != 0:
+        t_max_y = (grid_y + (1 if dy > 0 else 0) - y0) / dy
+        t_delta_y = 1.0 / abs(dy)
+    else:
+        t_max_y = float('inf')
+        t_delta_y = float('inf')
+    
+    # Get the target cell (floor of endpoint)
+    target_x = int(x1)
+    target_y = int(y1)
+    
+    # Traverse grid cells until we reach the target cell
+    while grid_x != target_x or grid_y != target_y:
+        if t_max_x < t_max_y:
+            t_max_x += t_delta_x
+            grid_x += step_x
+        else:
+            t_max_y += t_delta_y
+            grid_y += step_y
+        
+        cells.add((grid_x, grid_y))
+    
+    return list(cells)
+
+
 
 if __name__ == "__main__":
     efc = ExampleFileCoords()

@@ -23,5 +23,4 @@ import fmdtools.define.container as container
 import fmdtools.define.flow as flow
 import fmdtools.define.block as block
 import fmdtools.define.architecture as architecture
-from fmdtools.define import environment
-from fmdtools.define import pathplan
+import fmdtools.define.special as special

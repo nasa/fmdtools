@@ -26,7 +26,7 @@ from shapely.ops import transform
 from fmdtools.define.object.geom import GeomJSON, GeomJSONParameter, GeomParameter, GeomPoint
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.base import load_json
-from fmdtools.define.environment import Environment
+from fmdtools.define.special.environment import Environment
 from fmdtools.define.block.function import Function
 from fmdtools.define.container.mode import Mode
 from fmdtools.define.container.parameter import Parameter
