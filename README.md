@@ -82,9 +82,9 @@ After the base installation, set up a new `Python 3.14` environment for fmdtools
 
 ```
 spyder-kernels
-# used for: working with external IDEs - make sure to use the version Spyder asks for 
-# license: ()
-# install from: (comes with anaconda) or `uv pip install spyder-kernels`
+# used for: working with external IDEs - make sure to use the version Spyder asks for!
+# license: (MIT) https://github.com/spyder-ide/spyder-kernels/blob/master/LICENSE.txt
+# install from: (comes with anaconda) or `uv pip install spyder-kernels==VERSION_NUMBER` making sure to select the required version for Spyder
 jupyter notebook
 # used for: repository notebooks
 # license: (BSD-3) https://jupyter.org/governance/projectlicense.html
@@ -95,9 +95,7 @@ graphviz
 # install from: https://anaconda.org/anaconda/graphviz or https://graphviz.org/download/
 ```
 
-
 Note: On Windows, some versions `fmdtools` dependencies may require a compiler such as that provided with [Microsoft Studio Build tools](https://visualstudio.microsoft.com/downloads/?q=build+tools) to build, so it (while not required) may be helpful to install it also.
-
 
 ### Install fmdtools
 
@@ -130,85 +128,9 @@ Note that this version reflects the latest version on the ``main`` git branch al
    git checkout v2.7.0.dev4
 ```
 
+#### Checking Your Installation
 
-#### Dependencies
-
-fmdtools requires `Python 3.14` and depends directly on the packages below (see pyproject.toml). Note that the use of these dependencies is governed by their respective licenses, which may be obtained at the provided links.
-
-```
-scipy
-# license: (BSD-new) https://www.scipy.org/scipylib/license.html
-tqdm
-# license: (mixed MPL/MIT) https://github.com/tqdm/tqdm/blob/master/LICENCE
-networkx
-# license: (BSD-new) https://raw.githubusercontent.com/networkx/networkx/master/LICENSE.txt
-numpy < 2.0
-# license: (BSD) https://numpy.org/doc/stable/license.html
-matplotlib
-# license: (mixed) https://matplotlib.org/stable/users/license.html
-pandas[all]
-# license: (BSD 3-clause) https://pandas.pydata.org/pandas-docs/stable/getting_started/overview.html#license
-ordered-set
-# license: (MIT) https://github.com/rspeer/ordered-set/blob/master/MIT-LICENSE
-dill 
-# license: (MIT) https://github.com/uqfoundation/dill/blob/master/LICENSE
-recordclass == 0.22.1
-# license: (MIT) https://github.com/intellimath/recordclass/blob/main/LICENSE.txt
-pytest
-# license: (MIT) https://docs.pytest.org/en/7.3.x/license.html
-graphviz
-# license: (MIT) https://github.com/xflr6/graphviz/blob/master/LICENSE.txt
-shapely
-# license: (BSD 3-clause) https://github.com/shapely/shapely/blob/main/LICENSE.txt
-```
-
-Since these are direct dependencies, they will be installed automatically along with fmdtools.
-
-Some additional indirect dependencies (listed below) may be needed for development/testing of the code, or for specific notebooks. Thus, to develop/contribute to fmdtools, it can be helpful to install these up-front using `pip install packagename`. Note that the use of these dependencies is governed by their respective licenses, which may be obtained at the provided links.
-```
-deap
-# used for optimization of rover faults
-# license: (LGPL-3.0) https://github.com/DEAP/deap/blob/master/LICENSE.txt
-# the LGPL license and installation instructions are provided in ~/examples/navigating_rover/readme.rst
-pymoo
-# used for optimization of tank and rover examples
-# license: (Apache 2.0) https://github.com/anyoptimization/pymoo/blob/main/LICENSE
-scikit-learn
-# used for rover mode notebook
-# license: (BSD-3 Clause) https://github.com/scikit-learn/scikit-learn?tab=BSD-3-Clause-1-ov-file#readme
-nbmake
-# used for notebook tests
-# license: (Apache 2.0) https://github.com/treebeardtech/nbmake/blob/main/LICENSE
-pytest-html  
-# used for development test report generation
-# license: (MPL-3) https://github.com/pytest-dev/pytest-html/blob/master/LICENSE
-coverage
-# used for measuring test coverage
-# license: (Apache 2.0) https://github.com/nedbat/coveragepy/blob/master/NOTICE.txt
-pytest-cov
-# used for measuring test coverage
-# license: (MIT) https://github.com/pytest-dev/pytest-cov/blob/master/LICENSE
-genbadge
-# used for generating test badges for the README
-# license: (BSD 3-Clause) https://github.com/smarie/python-genbadge/blob/main/LICENSE
-multiprocess
-# used for parallism tutorial profiling
-# license: (BSD-3 Clause) https://github.com/uqfoundation/multiprocess/blob/master/LICENSE
-pathos
-# used for parallelism tutorial profiling
-# license: (BSD-3 Clause) https://github.com/uqfoundation/pathos/blob/master/LICENSE
-adjustText
-# used for taxiway visualizations
-# license: (MIT) https://github.com/Phlya/adjustText?tab=MIT-1-ov-file#readme
-jinja2
-# used for formatting certain tables
-# license: (BSD-3 Clause) https://github.com/pallets/jinja/blob/main/LICENSE.txt 
-pyproj
-# used for projecting world coordinate systems in the airspacelib aircraft landing model
-# license: (MIT) https://github.com/pyproj4/pyproj?tab=MIT-1-ov-file
-```
-
-One `fmdtools` is installed, you should be able to run:
+Once `fmdtools` is installed, you should be able to run:
 ```
 import fmdtools
 ```
@@ -264,6 +186,10 @@ fmdtools is developed primarily by researchers at NASA Ames Research Center. Ext
 </a>
 
 See: [CONTRIBUTORS.md](CONTRIBUTORS.md)
+
+### Provenance and Dependencies
+
+See: [PROVENANCE.md](PROVENANCE.md) for dependency licensure and documentation of fmdtools origin.
 
 ## Citing this repository
 
