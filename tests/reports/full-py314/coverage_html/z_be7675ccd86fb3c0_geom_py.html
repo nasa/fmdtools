@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for src/fmdtools/define/object/geom.py: 75%</title>
+    <title>Coverage for src/fmdtools/define/object/geom.py: 72%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>src<span class="sep">/</span>fmdtools<span class="sep">/</span>define<span class="sep">/</span>object<span class="sep">/</span>geom.py</b>:
-            <span class="pc_cov">75%</span>
+            <span class="pc_cov">72%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -54,9 +54,9 @@
             </div>
         </aside>
         <h2>
-            <span class="text">188 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">141<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">47<span class="text"> missing</span></button>
+            <span class="text">222 statements &nbsp;</span>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">159<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">63<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">13<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_be7675ccd86fb3c0_timer_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-09 12:26 -0800
+            created at 2026-12-15 13:26 -0800
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -783,20 +783,82 @@
     <p class="run"><span class="n"><a id="t701" href="#t701">701</a></span><span class="t">    <span class="nam">container_s</span> <span class="op">=</span> <span class="nam">ExGeomState</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t702" href="#t702">702</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t703" href="#t703">703</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t704" href="#t704">704</a></span><span class="t"><span class="key">if</span> <span class="nam">__name__</span> <span class="op">==</span> <span class="str">&quot;__main__&quot;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t705" href="#t705">705</a></span><span class="t">    <span class="nam">gj</span> <span class="op">=</span> <span class="nam">GeomJSON</span><span class="op">(</span><span class="nam">p</span><span class="op">=</span><span class="op">{</span><span class="str">&#x27;geojson&#x27;</span><span class="op">:</span> <span class="str">&#x27;{&quot;type&quot;: &quot;Point&quot;,&quot;coordinates&quot;: [1, 2]}&#x27;</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t706" href="#t706">706</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t707" href="#t707">707</a></span><span class="t">    <span class="nam">e</span><span class="op">=</span><span class="nam">ExLine</span><span class="op">(</span><span class="nam">p</span><span class="op">=</span><span class="op">{</span><span class="str">&#x27;xys&#x27;</span><span class="op">:</span><span class="op">(</span><span class="op">(</span><span class="num">0</span><span class="op">,</span><span class="num">0</span><span class="op">)</span><span class="op">,</span><span class="op">(</span><span class="num">1</span><span class="op">,</span><span class="num">1</span><span class="op">)</span><span class="op">,</span> <span class="op">(</span><span class="num">1</span><span class="op">,</span><span class="num">0</span><span class="op">)</span><span class="op">)</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t708" href="#t708">708</a></span><span class="t">    <span class="nam">e</span><span class="op">.</span><span class="nam">copy</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t709" href="#t709">709</a></span><span class="t">    <span class="key">import</span> <span class="nam">doctest</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t710" href="#t710">710</a></span><span class="t">    <span class="nam">doctest</span><span class="op">.</span><span class="nam">testmod</span><span class="op">(</span><span class="nam">verbose</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t711" href="#t711">711</a></span><span class="t">    <span class="nam">exp</span> <span class="op">=</span> <span class="nam">ExPoint</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t712" href="#t712">712</a></span><span class="t">    <span class="nam">exp</span><span class="op">.</span><span class="nam">show</span><span class="op">(</span><span class="nam">title</span><span class="op">=</span><span class="str">&quot;hi&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t713" href="#t713">713</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t714" href="#t714">714</a></span><span class="t">    <span class="key">import</span> <span class="nam">json</span>&nbsp;</span><span class="r"></span></p>
-    <p class="exc show_exc"><span class="n"><a id="t715" href="#t715">715</a></span><span class="t">    <span class="nam">js</span> <span class="op">=</span> <span class="nam">json</span><span class="op">.</span><span class="nam">dumps</span><span class="op">(</span><span class="op">{</span><span class="str">&quot;type&quot;</span><span class="op">:</span> <span class="str">&quot;LineString&quot;</span><span class="op">,</span> <span class="str">&quot;coordinates&quot;</span><span class="op">:</span> <span class="op">[</span><span class="op">[</span><span class="num">30.0</span><span class="op">,</span> <span class="num">10.0</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="num">10.0</span><span class="op">,</span> <span class="num">30.0</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="num">40.0</span><span class="op">,</span> <span class="num">40.0</span><span class="op">]</span><span class="op">]</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t716" href="#t716">716</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t704" href="#t704">704</a></span><span class="t"><span class="key">def</span> <span class="nam">default_shape_getter</span><span class="op">(</span><span class="nam">geom</span><span class="op">,</span> <span class="nam">shapename</span><span class="op">=</span><span class="str">&#x27;shape&#x27;</span><span class="op">,</span> <span class="op">**</span><span class="nam">kwargs</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t705" href="#t705">705</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Default shape getter for path planning.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t706" href="#t706">706</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t707" href="#t707">707</a></span><span class="t">        <span class="key">return</span> <span class="nam">geom</span><span class="op">.</span><span class="nam">get_shape</span><span class="op">(</span><span class="nam">shapename</span><span class="op">,</span> <span class="op">**</span><span class="nam">kwargs</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t708" href="#t708">708</a></span><span class="t">    <span class="key">except</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t709" href="#t709">709</a></span><span class="t">        <span class="key">return</span> <span class="nam">geom</span><span class="op">.</span><span class="nam">get_shape</span><span class="op">(</span><span class="nam">shapename</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t710" href="#t710">710</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t711" href="#t711">711</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t712" href="#t712">712</a></span><span class="t"><span class="key">def</span> <span class="nam">extract_intersection_point</span><span class="op">(</span><span class="nam">intersection</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t713" href="#t713">713</a></span><span class="t">    <span class="str">&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t714" href="#t714">714</a></span><span class="t"><span class="str">    Extract a representative point from a shapely geometry intersection.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t715" href="#t715">715</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t716" href="#t716">716</a></span><span class="t"><span class="str">    Handles Point, LineString, Polygon, and MultiPart geometries.</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t717" href="#t717">717</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t718" href="#t718">718</a></span><span class="t"><span class="str">    Examples</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t719" href="#t719">719</a></span><span class="t"><span class="str">    --------</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t720" href="#t720">720</a></span><span class="t"><span class="str">    &gt;&gt;&gt; from shapely.geometry import Point, LineString</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t721" href="#t721">721</a></span><span class="t"><span class="str">    &gt;&gt;&gt; extract_intersection_point(Point(3, 4))</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t722" href="#t722">722</a></span><span class="t"><span class="str">    (3.0, 4.0)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t723" href="#t723">723</a></span><span class="t"><span class="str">    &gt;&gt;&gt; extract_intersection_point(LineString([(0, 0), (2, 2)]))</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t724" href="#t724">724</a></span><span class="t"><span class="str">    (0.0, 0.0)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t725" href="#t725">725</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t726" href="#t726">726</a></span><span class="t">    <span class="com"># Try coords attribute (Point or LineString)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t727" href="#t727">727</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t728" href="#t728">728</a></span><span class="t">        <span class="key">if</span> <span class="nam">hasattr</span><span class="op">(</span><span class="nam">intersection</span><span class="op">,</span> <span class="str">&#x27;coords&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t729" href="#t729">729</a></span><span class="t">            <span class="nam">coords</span> <span class="op">=</span> <span class="nam">list</span><span class="op">(</span><span class="nam">intersection</span><span class="op">.</span><span class="nam">coords</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t730" href="#t730">730</a></span><span class="t">            <span class="key">if</span> <span class="nam">coords</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t731" href="#t731">731</a></span><span class="t">                <span class="key">return</span> <span class="nam">coords</span><span class="op">[</span><span class="num">0</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t732" href="#t732">732</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span><span class="nam">NotImplementedError</span><span class="op">,</span> <span class="nam">AttributeError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t733" href="#t733">733</a></span><span class="t">        <span class="key">pass</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t734" href="#t734">734</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t735" href="#t735">735</a></span><span class="t">    <span class="com"># Try exterior (Polygon)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t736" href="#t736">736</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t737" href="#t737">737</a></span><span class="t">        <span class="key">if</span> <span class="nam">hasattr</span><span class="op">(</span><span class="nam">intersection</span><span class="op">,</span> <span class="str">&#x27;exterior&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t738" href="#t738">738</a></span><span class="t">            <span class="nam">coords</span> <span class="op">=</span> <span class="nam">list</span><span class="op">(</span><span class="nam">intersection</span><span class="op">.</span><span class="nam">exterior</span><span class="op">.</span><span class="nam">coords</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t739" href="#t739">739</a></span><span class="t">            <span class="key">if</span> <span class="nam">coords</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t740" href="#t740">740</a></span><span class="t">                <span class="key">return</span> <span class="nam">coords</span><span class="op">[</span><span class="num">0</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t741" href="#t741">741</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span><span class="nam">NotImplementedError</span><span class="op">,</span> <span class="nam">AttributeError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t742" href="#t742">742</a></span><span class="t">        <span class="key">pass</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t743" href="#t743">743</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t744" href="#t744">744</a></span><span class="t">    <span class="com"># Try geoms (MultiPoint, MultiLineString, MultiPolygon)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t745" href="#t745">745</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t746" href="#t746">746</a></span><span class="t">        <span class="key">if</span> <span class="nam">hasattr</span><span class="op">(</span><span class="nam">intersection</span><span class="op">,</span> <span class="str">&#x27;geoms&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t747" href="#t747">747</a></span><span class="t">            <span class="nam">geoms</span> <span class="op">=</span> <span class="nam">list</span><span class="op">(</span><span class="nam">intersection</span><span class="op">.</span><span class="nam">geoms</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t748" href="#t748">748</a></span><span class="t">            <span class="key">if</span> <span class="nam">geoms</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t749" href="#t749">749</a></span><span class="t">                <span class="com"># Recursively extract from first sub-geometry</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t750" href="#t750">750</a></span><span class="t">                <span class="key">return</span> <span class="nam">extract_intersection_point</span><span class="op">(</span><span class="nam">geoms</span><span class="op">[</span><span class="num">0</span><span class="op">]</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t751" href="#t751">751</a></span><span class="t">    <span class="key">except</span> <span class="op">(</span><span class="nam">NotImplementedError</span><span class="op">,</span> <span class="nam">AttributeError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t752" href="#t752">752</a></span><span class="t">        <span class="key">pass</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t753" href="#t753">753</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t754" href="#t754">754</a></span><span class="t">    <span class="com"># Fallback: use centroid</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t755" href="#t755">755</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t756" href="#t756">756</a></span><span class="t">        <span class="key">if</span> <span class="nam">hasattr</span><span class="op">(</span><span class="nam">intersection</span><span class="op">,</span> <span class="str">&#x27;centroid&#x27;</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t757" href="#t757">757</a></span><span class="t">            <span class="nam">centroid</span> <span class="op">=</span> <span class="nam">intersection</span><span class="op">.</span><span class="nam">centroid</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t758" href="#t758">758</a></span><span class="t">            <span class="key">return</span> <span class="op">(</span><span class="nam">centroid</span><span class="op">.</span><span class="nam">x</span><span class="op">,</span> <span class="nam">centroid</span><span class="op">.</span><span class="nam">y</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t759" href="#t759">759</a></span><span class="t">    <span class="key">except</span> <span class="nam">Exception</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t760" href="#t760">760</a></span><span class="t">        <span class="key">pass</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t761" href="#t761">761</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t762" href="#t762">762</a></span><span class="t">    <span class="key">return</span> <span class="op">(</span><span class="num">0.0</span><span class="op">,</span> <span class="num">0.0</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t763" href="#t763">763</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t764" href="#t764">764</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t765" href="#t765">765</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t766" href="#t766">766</a></span><span class="t"><span class="key">if</span> <span class="nam">__name__</span> <span class="op">==</span> <span class="str">&quot;__main__&quot;</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t767" href="#t767">767</a></span><span class="t">    <span class="nam">gj</span> <span class="op">=</span> <span class="nam">GeomJSON</span><span class="op">(</span><span class="nam">p</span><span class="op">=</span><span class="op">{</span><span class="str">&#x27;geojson&#x27;</span><span class="op">:</span> <span class="str">&#x27;{&quot;type&quot;: &quot;Point&quot;,&quot;coordinates&quot;: [1, 2]}&#x27;</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t768" href="#t768">768</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t769" href="#t769">769</a></span><span class="t">    <span class="nam">e</span><span class="op">=</span><span class="nam">ExLine</span><span class="op">(</span><span class="nam">p</span><span class="op">=</span><span class="op">{</span><span class="str">&#x27;xys&#x27;</span><span class="op">:</span><span class="op">(</span><span class="op">(</span><span class="num">0</span><span class="op">,</span><span class="num">0</span><span class="op">)</span><span class="op">,</span><span class="op">(</span><span class="num">1</span><span class="op">,</span><span class="num">1</span><span class="op">)</span><span class="op">,</span> <span class="op">(</span><span class="num">1</span><span class="op">,</span><span class="num">0</span><span class="op">)</span><span class="op">)</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t770" href="#t770">770</a></span><span class="t">    <span class="nam">e</span><span class="op">.</span><span class="nam">copy</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t771" href="#t771">771</a></span><span class="t">    <span class="key">import</span> <span class="nam">doctest</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t772" href="#t772">772</a></span><span class="t">    <span class="nam">doctest</span><span class="op">.</span><span class="nam">testmod</span><span class="op">(</span><span class="nam">verbose</span><span class="op">=</span><span class="key">True</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t773" href="#t773">773</a></span><span class="t">    <span class="nam">exp</span> <span class="op">=</span> <span class="nam">ExPoint</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t774" href="#t774">774</a></span><span class="t">    <span class="nam">exp</span><span class="op">.</span><span class="nam">show</span><span class="op">(</span><span class="nam">title</span><span class="op">=</span><span class="str">&quot;hi&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t775" href="#t775">775</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t776" href="#t776">776</a></span><span class="t">    <span class="key">import</span> <span class="nam">json</span>&nbsp;</span><span class="r"></span></p>
+    <p class="exc show_exc"><span class="n"><a id="t777" href="#t777">777</a></span><span class="t">    <span class="nam">js</span> <span class="op">=</span> <span class="nam">json</span><span class="op">.</span><span class="nam">dumps</span><span class="op">(</span><span class="op">{</span><span class="str">&quot;type&quot;</span><span class="op">:</span> <span class="str">&quot;LineString&quot;</span><span class="op">,</span> <span class="str">&quot;coordinates&quot;</span><span class="op">:</span> <span class="op">[</span><span class="op">[</span><span class="num">30.0</span><span class="op">,</span> <span class="num">10.0</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="num">10.0</span><span class="op">,</span> <span class="num">30.0</span><span class="op">]</span><span class="op">,</span> <span class="op">[</span><span class="num">40.0</span><span class="op">,</span> <span class="num">40.0</span><span class="op">]</span><span class="op">]</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t778" href="#t778">778</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t779" href="#t779">779</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -806,7 +868,7 @@
             <a class="nav" href="z_be7675ccd86fb3c0_timer_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-09 12:26 -0800
+            created at 2026-12-15 13:26 -0800
         </p>
     </div>
 </footer>
