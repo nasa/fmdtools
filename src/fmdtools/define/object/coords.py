@@ -341,6 +341,11 @@ class BaseCoords(BaseObject):
             props['cost'] = np.inf
         return props
 
+    def get_path_bounds(self, **kwargs):
+        """Get path planning bounds for the coordinate environment."""
+        bs = getattr(self.p, 'blocksize', 1.0)
+        return (0.0, 0.0, self.p.x_size * bs, self.p.y_size * bs)
+
     def check_shape_collision(self, query_shape, traversable='traversable', **kwargs):
         """
         Check for collision between the provided shape and grid properties.

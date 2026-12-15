@@ -821,5 +821,32 @@ class TestShapeAgentHybridEnvironment(unittest.TestCase):
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
+
+
+
 if __name__ == '__main__':
     unittest.main()
+
+    # visual tests
+    c = create_circle_hybrid_test_model()
+    fig, ax = c.env.c.show(properties={'traversable':{}, 'goal_allowed': {}, 'cost':{}})
+    c.env.ga.show(fig=fig, ax=ax)
+    from fmdtools.define.special.pathplan import astar_planner, rrt_planner, rrt_star_planner
+
+    # astar
+    c.planner.compute_path((0.0, 0.0), (90.0, 90.0), planner=astar_planner)
+    x = [i[0] for i in c.planner.s.flightplan]
+    y = [i[1] for i in c.planner.s.flightplan]
+    ax.plot(x,y)
+
+    # rrt
+    c.planner.compute_path((0.0, 0.0), (90.0, 90.0), planner=rrt_planner)
+    x = [i[0] for i in c.planner.s.flightplan]
+    y = [i[1] for i in c.planner.s.flightplan]
+    ax.plot(x,y)
+
+    # rrt-star
+    c.planner.compute_path((0.0, 0.0), (90.0, 90.0), planner=rrt_star_planner)
+    x = [i[0] for i in c.planner.s.flightplan]
+    y = [i[1] for i in c.planner.s.flightplan]
+    ax.plot(x,y)

@@ -189,6 +189,35 @@ class Environment(CommsFlow):
                 "traversable": np.bool(traversable), 
                 "goal_allowed": np.bool(goal_allowed)}
 
+    def get_path_bounds(self, **kwargs):
+        """
+        Get path bounds for the environment.
+
+        Defaults to Coords bounds, then GeomArch bounds.
+
+        Parameters
+        ----------
+        **kwargs : kwargs
+            kwargs to Coords.get_path_bounds and GeomArch.get_path_bounds.
+
+        Returns
+        -------
+        minx : float
+            Min x bound for the path.
+        miny : float
+            Min y bound for the path.
+        maxx : float
+            Max x bound for the path.
+        maxy : float
+            Max y bound for the path.
+        """
+        if hasattr(self, 'c'):
+            return self.c.get_path_bounds(**kwargs)
+        elif hasattr(self, 'ga'):
+            return self.ga.get_path_bounds(**kwargs)
+        else:
+            raise Exception("No Coords/Geom provided to get bounds.")
+
     def check_shape_collision(self, query_shape, traversable='traversable', obj_getter=default_shape_getter):
         """
         Check for collision between the provided shape and environment properties.

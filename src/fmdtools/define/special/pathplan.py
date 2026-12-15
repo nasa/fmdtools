@@ -18,6 +18,8 @@ specific language governing permissions and limitations under the License.
 """
 
 import math
+import random
+import heapq
 from shapely.affinity import translate
 
 from fmdtools.define.container.state import State
@@ -31,13 +33,17 @@ from fmdtools.define.special.environment import Environment
 
 class PathPlannerState(State):
     """
-    Generic planner state:
+    Generic planner state.
+
+    Fields
+    ------
     - flightplan: tuple of (x,y) points
     - planned: whether the plan is valid
     - pt: current index within plan
     - last_valid_path: stores last validated path for recovery
     - replanning_triggered: flag indicating if replanning was needed
     """
+
     flightplan: tuple = ()
     planned: bool = False
     pt: int = 0
@@ -49,6 +55,7 @@ class PathPlannerParameter(Parameter):
     """
     Static planner parameters (set at initialization).
     """
+
     max_distance: float = 5.0
     blocksize: float = 2.5
     agent_radius: float = 0.0 # Optional - agent's circular radius
@@ -479,7 +486,7 @@ class PathPlannerBase(BaseObject):
         geom : GeomPoint/GeomPoly/GeomLine, optional
             The agent shape. If None, treat agent as a point.
         shape_name : str
-            Name for get_buffered_shape lookup.
+            Name for shape lookup.
         cost_fn : callable, optional
             User-supplied cost function override.
 
@@ -682,7 +689,6 @@ class PathPlannerBase(BaseObject):
         return (), attempts
         #return getattr(self.s, "last_valid_path", ()), attempts
 
-
 # --- Stepping / movement ---
     def next_position(self):
         """
@@ -712,6 +718,436 @@ class PathPlannerBase(BaseObject):
         wp = self.s.flightplan[self.s.pt]
         self.s.pt += 1
         return wp
+
+    def get_environment_bounds(self, start=None, goal=None, pad=20.0):
+        """
+        Return (min_x, min_y, max_x, max_y) for sampling.
+    
+        Order is (min_x, min_y, max_x, max_y) — MUST match _sample_random_point.
+    
+        Grid / Hybrid : derived from grid x_size/y_size * blocksize.
+        Pure Geom     : derived from the union of obstacle shape bounds.
+        Fallback      : a padded box around start & goal.
+        """
+        return self.env.get_path_bounds(start=start, goal=goal, pad=pad,
+                                        obj_getter=self.obj_getter)
+
+# ==============================================================================
+# SHARED HELPERS
+# ==============================================================================
+def _segment_free(path_planner, p1, p2, geom=None):
+    """Return True if the segment p1->p2 is collision-free (unpacks the tuple)."""
+    is_free, _info = path_planner.check_segment_collision(
+        p1[0], p1[1], p2[0], p2[1], geom=geom)
+    return is_free
+
+
+def _goal_feasible(path_planner, goal, geom=None):
+    """Return True if goal is feasible (reads the dict's 'feasible' key)."""
+    return path_planner.check_goal_feasible(goal, geom=geom)["feasible"]
+
+
+
+
+
+def _sample_random_point(bounds):
+    min_x, min_y, max_x, max_y = bounds
+    return (random.uniform(min_x, max_x), random.uniform(min_y, max_y))
+
+
+def _sample_around_goal(goal, radius=50.0):
+    angle = random.uniform(0, 2 * math.pi)
+    dist = random.uniform(0, radius)
+    return (goal[0] + dist * math.cos(angle), goal[1] + dist * math.sin(angle))
+
+
+def _find_nearest_node(tree, point):
+    nearest, min_dist = None, float('inf')
+    for node in tree:
+        d = math.hypot(node[0] - point[0], node[1] - point[1])
+        if d < min_dist:
+            min_dist, nearest = d, node
+    return nearest
+
+
+def _extend_towards(from_point, to_point, step_size):
+    dx = to_point[0] - from_point[0]
+    dy = to_point[1] - from_point[1]
+    dist = math.hypot(dx, dy)
+    if dist < 1e-9:
+        return from_point
+    if dist <= step_size:
+        return to_point
+    scale = step_size / dist
+    return (from_point[0] + dx * scale, from_point[1] + dy * scale)
+
+
+def _sample_neighbors(pos, step_size):
+    """8-directional neighbors for continuous / grid-agnostic A*."""
+    x, y = pos
+    return [
+        (x + step_size, y), (x - step_size, y),
+        (x, y + step_size), (x, y - step_size),
+        (x + step_size, y + step_size), (x + step_size, y - step_size),
+        (x - step_size, y + step_size), (x - step_size, y - step_size),
+    ]
+
+
+def _get_neighbors_astar(pos, path_planner, step_size):
+    """
+    Neighbor generator for A*.
+
+    Uses Coords.get_neighbors() when available, else 8-directional sampling.
+    """
+    if isinstance(path_planner.env, Coords):
+        coords = path_planner.env
+    elif isinstance(path_planner.env, Environment) and hasattr(path_planner, 'c'):
+        coords = path_planner.env.c
+    else:
+        return _sample_neighbors(pos, step_size)
+    return list(coords.get_neighbors(pos[0], pos[1], direction="all"))
+
+
+# ==============================================================================
+# A* ALGORITHM
+# ==============================================================================
+def astar_planner(start, goal, path_planner, **kwargs):
+    """A* integrated with PathPlannerBase."""
+    max_iterations = kwargs.get("max_iterations", 5000)
+    step_size = kwargs.get("step_size", getattr(path_planner.p, 'max_distance', 5.0))
+    goal_tol = kwargs.get("goal_threshold", 0.5)
+    geom = kwargs.get("geom", None)
+
+    # Validate endpoints up front
+    if not path_planner.query_point(start[0], start[1])["traversable"]:
+        print(f"A*: Start {start} is not traversable")
+        return []
+    if not _goal_feasible(path_planner, goal, geom):      # FIX: use ['feasible']
+        print(f"A*: Goal {goal} is not feasible")
+        return []
+
+    def heuristic(pos):
+        return math.hypot(goal[0] - pos[0], goal[1] - pos[1])
+
+    open_set = []
+    counter = 0
+    heapq.heappush(open_set, (heuristic(start), counter, start))
+    counter += 1
+
+    came_from = {start: None}
+    g_score = {start: 0.0}
+    closed_set = set()
+
+    for _ in range(max_iterations):
+        if not open_set:
+            break
+        _, _, current = heapq.heappop(open_set)
+
+        if current in closed_set:
+            continue
+
+        # Goal reached AND final segment verified clear   # FIX: restore seg check
+        if math.hypot(current[0] - goal[0], current[1] - goal[1]) < goal_tol:
+            if _segment_free(path_planner, current, goal, geom):
+                path = _reconstruct_path(came_from, current)
+                if path[-1] != tuple(goal):
+                    path.append(goal)
+                return path
+
+        closed_set.add(current)
+
+        for neighbor in _get_neighbors_astar(current, path_planner, step_size):
+            neighbor = tuple(neighbor)
+            if neighbor in closed_set:
+                continue
+            if not _segment_free(path_planner, current, neighbor, geom):
+                continue
+
+            segment_cost = path_planner.compute_path_cost([current, neighbor], geom=geom)
+            if segment_cost == float('inf'):              # FIX: skip blocked cost
+                continue
+
+            tentative_g = g_score[current] + segment_cost
+            if neighbor not in g_score or tentative_g < g_score[neighbor]:
+                came_from[neighbor] = current
+                g_score[neighbor] = tentative_g
+                f = tentative_g + heuristic(neighbor)
+                heapq.heappush(open_set, (f, counter, neighbor))
+                counter += 1
+
+    print("A*: No path found")
+    return []
+
+
+def _reconstruct_path(came_from, current):
+    path = [current]
+    while came_from.get(current) is not None:
+        current = came_from[current]
+        path.append(current)
+    path.reverse()
+    return path
+
+
+# ==============================================================================
+# RRT ALGORITHM
+# ==============================================================================
+def rrt_planner(start, goal, path_planner, **kwargs):
+    """RRT integrated with PathPlannerBase."""
+    max_iterations = kwargs.get("max_iterations", 5000)
+    step_size = kwargs.get("step_size", getattr(path_planner.p, 'max_distance', 5.0))
+    goal_bias = kwargs.get("goal_bias", 0.1)
+    goal_threshold = kwargs.get("goal_threshold", 1.0)
+    geom = kwargs.get("geom", None)
+
+    # Normalize to tuples so dictionary keys compare consistently
+    start = tuple(start)
+    goal = tuple(goal)
+
+    if not path_planner.query_point(start[0], start[1])["traversable"]:
+        print(f"RRT: Start {start} is not traversable")
+        return []
+    if not _goal_feasible(path_planner, goal, geom):
+        print(f"RRT: Goal {goal} is not feasible")
+        return []
+
+    env_bounds = path_planner.get_environment_bounds(start=start, goal=goal)
+    tree = {start: None}
+
+    for iteration in range(max_iterations):
+        # --- Sample ---
+        if random.random() < goal_bias:
+            rand_point = goal
+        elif env_bounds:
+            rand_point = _sample_random_point(env_bounds)
+        else:
+            rand_point = _sample_around_goal(goal)
+
+        # --- Steer toward the sample ---
+        nearest = _find_nearest_node(tree, rand_point)
+        new_point = _extend_towards(nearest, rand_point, step_size)
+
+        # --- Reject non-finite points (prevents runaway segment checks) ---
+        if not all(math.isfinite(c) for c in new_point):
+            continue
+
+        # --- Edge case: new_point landed exactly on the goal ---
+        if new_point == goal:
+            if _segment_free(path_planner, nearest, goal, geom):
+                if goal not in tree:
+                    tree[goal] = nearest
+                return _reconstruct_rrt_path(tree, goal)
+            continue
+
+        # --- Skip if this point is already a node (prevents parent cycles) ---
+        if new_point in tree:
+            continue
+
+        # --- Collision check on the new edge ---
+        if not _segment_free(path_planner, nearest, new_point, geom):
+            continue
+
+        # --- Register the new node ---
+        tree[new_point] = nearest
+
+        # --- Try to connect to the goal ---
+        if math.hypot(new_point[0] - goal[0], new_point[1] - goal[1]) < goal_threshold:
+            if _segment_free(path_planner, new_point, goal, geom):
+                if goal not in tree:                 # don't overwrite an existing goal parent
+                    tree[goal] = new_point
+                return _reconstruct_rrt_path(tree, goal)
+
+    print(f"RRT: No path found after {max_iterations} iterations")
+    return []
+
+
+def _reconstruct_rrt_path(tree, current):
+    """Reconstruct RRT path from goal back to start via parent links."""
+    path = [current]
+    seen = {current}
+    while current in tree and tree[current] is not None:
+        current = tree[current]
+        if current in seen:            # cycle detected — stop gracefully
+            print("RRT: warning, cycle in tree during reconstruction")
+            break
+        seen.add(current)
+        path.append(current)
+    path.reverse()
+    return path
+
+
+# ==============================================================================
+# RRT* ALGORITHM (RRT with rewiring)
+# ==============================================================================
+# ==============================================================================
+# RRT* ALGORITHM (RRT with rewiring)
+# ==============================================================================
+def _is_descendant(candidate_idx, potential_ancestor_idx, parents):
+    """
+    Return True if `candidate_idx` is a descendant of `potential_ancestor_idx`
+    (i.e., walking up candidate's parent chain reaches potential_ancestor_idx).
+
+    Used to prevent rewiring from creating a cycle: we must never set a node's
+    parent to one of its own descendants.
+    """
+    seen = set()
+    cur = candidate_idx
+    while cur is not None:
+        if cur in seen:            # defensive: existing cycle, treat as descendant
+            return True
+        seen.add(cur)
+        if cur == potential_ancestor_idx:
+            return True
+        cur = parents.get(cur)
+    return False
+
+def rrt_star_planner(start, goal, path_planner, **kwargs):
+    """RRT* integrated with PathPlannerBase. Rewires the tree for lower-cost paths."""
+    max_iterations = kwargs.get("max_iterations", 5000)
+    step_size = kwargs.get("step_size", getattr(path_planner.p, 'max_distance', 5.0))
+    goal_bias = kwargs.get("goal_bias", 0.15)
+    rewire_radius = kwargs.get("rewire_radius", max(step_size * 2.0, 1.0))
+    goal_threshold = kwargs.get("goal_threshold", 1.0)
+    geom = kwargs.get("geom", None)
+
+    start = tuple(start)
+    goal = tuple(goal)
+
+    if not path_planner.query_point(start[0], start[1])["traversable"]:
+        print(f"RRT*: Start {start} is not traversable")
+        return []
+    if not _goal_feasible(path_planner, goal, geom):
+        print(f"RRT*: Goal {goal} is not feasible")
+        return []
+
+    env_bounds = path_planner.get_environment_bounds(start=start, goal=goal)
+
+    nodes = {0: start}
+    parents = {0: None}
+    costs = {0: 0.0}
+    node_count = 1
+
+    best_goal_cost = float('inf')
+    best_goal_path = []
+
+    for iteration in range(max_iterations):
+        print(f"RRT* iter {iteration}, tree size {len(nodes)}")   # DEBUG: outer loop
+
+        # 1. Sample
+        if random.random() < goal_bias:
+            rand_point = goal
+        elif env_bounds:
+            rand_point = _sample_random_point(env_bounds)
+        else:
+            rand_point = _sample_around_goal(goal)
+        print(f"    [1] sampled {rand_point}")                     # DEBUG
+
+        # 2. Find nearest existing node
+        nearest_idx, nearest = None, None
+        min_dist = float('inf')
+        for idx, node in nodes.items():
+            d = math.hypot(node[0] - rand_point[0], node[1] - rand_point[1])
+            if d < min_dist:
+                min_dist, nearest_idx, nearest = d, idx, node
+        print(f"    [2] nearest_idx={nearest_idx}, nearest={nearest}")  # DEBUG
+
+        # 3. Steer
+        new_node = tuple(_extend_towards(nearest, rand_point, step_size))
+        print(f"    [3] new_node={new_node}")                     # DEBUG
+
+        if not all(math.isfinite(c) for c in new_node):
+            print("    [3a] non-finite, skipping")               # DEBUG
+            continue
+
+        if any(existing == new_node for existing in nodes.values()):
+            print("    [3b] duplicate node, skipping")           # DEBUG
+            continue
+
+        # 4. Traversable?
+        if not path_planner.query_point(new_node[0], new_node[1])["traversable"]:
+            print("    [4] not traversable, skipping")           # DEBUG
+            continue
+
+        # 5. Edge collision-free?
+        print("    [5] checking edge from nearest...")           # DEBUG
+        if not _segment_free(path_planner, nearest, new_node, geom):
+            print("    [5] edge blocked, skipping")              # DEBUG
+            continue
+        print("    [5] edge OK")                                 # DEBUG
+
+        # 6. Choose best parent
+        print("    [6] choosing best parent...")                 # DEBUG
+        best_parent_idx = nearest_idx
+        best_parent_cost = costs[nearest_idx] + math.hypot(
+            new_node[0] - nearest[0], new_node[1] - nearest[1])
+        for cand_idx, cand in nodes.items():
+            dist = math.hypot(new_node[0] - cand[0], new_node[1] - cand[1])
+            if dist < rewire_radius:
+                if not _segment_free(path_planner, cand, new_node, geom):
+                    continue
+                cand_cost = costs[cand_idx] + dist
+                if cand_cost < best_parent_cost:
+                    best_parent_cost = cand_cost
+                    best_parent_idx = cand_idx
+        print(f"    [6] best_parent_idx={best_parent_idx}")      # DEBUG
+
+        # 7. Register
+        this_idx = node_count
+        nodes[this_idx] = new_node
+        parents[this_idx] = best_parent_idx
+        costs[this_idx] = best_parent_cost
+        node_count += 1
+        print(f"    [7] registered as idx {this_idx}")           # DEBUG
+
+        # 8. Rewire
+        print("    [8] rewiring...")                             # DEBUG
+        for cand_idx, cand in list(nodes.items()):
+            if cand_idx == this_idx:
+                continue
+            dist = math.hypot(new_node[0] - cand[0], new_node[1] - cand[1])
+            if dist < rewire_radius:
+                if _is_descendant(this_idx, cand_idx, parents):
+                    print(f"    [8] skip rewire {cand_idx} (would cycle)")  # DEBUG
+                    continue
+                if not _segment_free(path_planner, new_node, cand, geom):
+                    continue
+                new_cost = costs[this_idx] + dist
+                if new_cost < costs[cand_idx]:
+                    parents[cand_idx] = this_idx
+                    costs[cand_idx] = new_cost
+        print("    [8] rewire done")                             # DEBUG
+
+        # 9. Goal connection
+        dist_to_goal = math.hypot(new_node[0] - goal[0], new_node[1] - goal[1])
+        if dist_to_goal < goal_threshold:
+            print("    [9] attempting goal connection...")       # DEBUG
+            if _segment_free(path_planner, new_node, goal, geom):
+                goal_cost = costs[this_idx] + dist_to_goal
+                if goal_cost < best_goal_cost:
+                    print("    [9] reconstructing path...")      # DEBUG
+                    best_goal_cost = goal_cost
+                    best_goal_path = _reconstruct_rrt_star_path(
+                        this_idx, parents, nodes, goal)
+                    print("    [9] reconstruction done")         # DEBUG
+
+    if best_goal_path:
+        return best_goal_path
+    print(f"RRT*: No path found after {max_iterations} iterations")
+    return []
+
+def _reconstruct_rrt_star_path(end_idx, parents, nodes, goal):
+    """Reconstruct RRT* path from root to goal using index-based parent links."""
+    path = [goal]
+    seen = set()
+    current_idx = end_idx
+    while current_idx is not None:
+        if current_idx in seen:            # cycle guard — stop gracefully
+            print("RRT*: warning, cycle in parent links during reconstruction")
+            break
+        seen.add(current_idx)
+        path.append(nodes[current_idx])
+        current_idx = parents[current_idx]
+    path.reverse()
+    return path
 
 
 #################################################################################

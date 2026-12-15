@@ -334,6 +334,54 @@ class GeomArchitecture(Architecture):
                 "traversable": np.bool(all_traversable),
                 "goal_allowed": np.bool(all_goal_allowed)}
 
+    def get_path_bounds(self, start=None, goal=None, pad=20.0,
+                        obj_getter=default_shape_getter):
+        """
+        Get path bounds for navigating the architecture.
+
+        Gets a padded area around the various shapes in the GeomArch.
+
+        If not locations provided, gets a padded area between the start and goal
+
+        Parameters
+        ----------
+        start : tuple, optional
+            x,y start position. The default is None.
+        goal : tuple, optional
+            x, y end position. The default is None.
+        pad : float, optional
+            Padding around the scene. The default is 20.0.
+        obj_getter : function, optional
+            Shape getter for the scene shapes. The default is default_shape_getter.
+
+        Returns
+        -------
+        minx : float
+            Min x bound for the path.
+        miny : float
+            Min y bound for the path.
+        maxx : float
+            Max x bound for the path.
+        maxy : float
+            Max y bound for the path.
+        """
+        minx = miny = float('inf')
+        maxx = maxy = float('-inf')
+        for geom_obj in self.geoms.values():
+            shape = obj_getter(geom_obj)
+            if shape is None:
+                continue
+            bx0, by0, bx1, by1 = shape.bounds
+            minx, miny = min(minx, bx0), min(miny, by0)
+            maxx, maxy = max(maxx, bx1), max(maxy, by1)
+        if minx != float('inf'):
+            # Pad so start/goal outside the obstacle cluster are reachable
+            return (minx - pad, miny - pad, maxx + pad, maxy + pad)
+        if start is not None and goal is not None:
+            xs = [start[0], goal[0]]
+            ys = [start[1], goal[1]]
+            return (min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
+
     def check_shape_collision(self, shape, traversable='traversable', obj_getter=default_shape_getter):
         """
         Check a given shapely shape (not geom) against colliding with a geom.
