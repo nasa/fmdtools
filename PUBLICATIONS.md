@@ -2,6 +2,15 @@
 
 The list below is a chronological accounting of relevant publications from the fmdtools team:
 
+
+- Agogino, A. A., Bhattacharyya, S., Carroll, M., Constant-Coup, K., Hulse, D. E., Kuffner, M. P., ... & Synborski, M. (2026). [Assurance, Verification and Validation of Routine Autonomous Multi-Aircraft Operations](https://ntrs.nasa.gov/citations/20260009167) (No. NASA/TM-20260009167). National Aeronautics and Space Administration.
+
+- Irshad, L., Mavridou, A., Mbaye, S., Hulse, D., Sljivo, I., & Walsh, H. (2026). [Towards a Hazard Assessment Workflow for Assurance of Increasingly Autonomous Systems.](https://ntrs.nasa.gov/citations/20260006586) Philosophical Transactions of the Royal Society A.
+
+- Coche, P., Irshad, L., Mbaye, S., Johnson, K., Hulse, D., & Walsh, H. (2026, August). [Human Considerations in Functional Hazard Assessment: a Model-Based Approach.](https://asmedigitalcollection.asme.org/IDETC-CIE/proceedings-abstract/IDETC-CIE2026/89961/1239359) In International Design Engineering Technical Conferences and Computers and Information in Engineering Conference (Vol. 89961, p. V02AT02A053). American Society of Mechanical Engineers.
+
+- Mbaye, S., Hulse, D., Irshad, L., Walsh, H. S., & Andrade, S. R. (2026). [Computational Functional Hazard Assessment: A New Paradigm for Autonomous Aviation Systems.](https://ntrs.nasa.gov/citations/20260003485) Journal of Aerospace Information Systems, 1-14.
+
 - Hulse, D., Mbaye, S., & Irshad, L. (2025). [The Functional Reasoning Design Language (FRDL): Supporting Hazard Analysis with Graphical Models of Behavioral Interaction.](https://www.researchgate.net/publication/393537342_The_Functional_Reasoning_Design_Language_FRDL_Supporting_Hazard_Analysis_with_Graphical_Models_of_Behavioral_Interaction) Journal of Mechanical Design, 1-16. https://doi.org/10.1115/1.4069127
 
 - Irshad, L., & Hulse, D. (2025). [Towards Early Design Modeling and Simulation of Distributed Situation Awareness.](https://www.researchgate.net/profile/Daniel-Hulse-4/publication/388338743_Towards_Early_Design_Modeling_and_Simulation_of_Distributed_Situation_Awareness/links/6797b278645ef274a449ce16/Toward-Early-Design-Modeling-and-Simulation-of-Distributed-Situation-Awareness.pdf) Journal of Computing and Information Science in Engineering, 1-13. https://doi.org/10.1115/1.4067705
