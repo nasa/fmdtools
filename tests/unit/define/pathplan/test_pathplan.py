@@ -55,6 +55,7 @@ def setup_planner(arch, environment):
         'max_replan_attempts': arch.p.max_replan_attempts,
         'collision_check_resolution': arch.p.collision_check_resolution
     })
+    arch.fxns['planner'].obj_getter=custom_shape_getter
     arch.fxns['planner'].init_environment(environment)
 
 
@@ -388,7 +389,7 @@ class TestGridEnvironment(unittest.TestCase):
                     ((50.0, 50.0), True, "Free space point near boundary"),
                     ((90.0, 90.0), True, "Free space point far from obstacles"),]
         for (x, y), expected, description in test_cases:
-            result = self.model.planner.check_collision(x, y, obj_getter=custom_shape_getter)
+            result = self.model.planner.check_collision(x, y)
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -401,7 +402,7 @@ class TestGridEnvironment(unittest.TestCase):
                     ((5.0, 5.0), True, "Valid goal at edge of free space"),
                     ((100.0, 100.0), True, "Valid goal at far corner"),]
         for goal, expected, description in test_cases:
-            result = self.model.planner.check_goal_feasible(goal, obj_getter=custom_shape_getter)["feasible"]
+            result = self.model.planner.check_goal_feasible(goal)["feasible"]
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -679,7 +680,7 @@ class TestShapeAgentGeomEnvironment(unittest.TestCase):
                     ((15.0, 20.0), False, "Circle partially in restricted zone"),
                     ((80.0, 80.0), True, "Circle in far corner free space"),]
         for (x, y), expected, description in test_cases:
-            result = self.model.planner.check_collision(x, y, geom=agent_geom, obj_getter=custom_shape_getter)
+            result = self.model.planner.check_collision(x, y, geom=agent_geom)
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -695,7 +696,7 @@ class TestShapeAgentGeomEnvironment(unittest.TestCase):
                     ((71.0, 20.0), False, "Goal overlaps obstacle"),
                     ((40.0, 60.0), True, "Goal in free space"),]
         for goal, expected, description in test_cases:
-            result = self.model.planner.check_goal_feasible(goal, geom=agent_geom, obj_getter=custom_shape_getter)["feasible"]
+            result = self.model.planner.check_goal_feasible(goal, geom=agent_geom)["feasible"]
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -711,7 +712,7 @@ class TestShapeAgentGeomEnvironment(unittest.TestCase):
         for start, end, expected, description in test_cases:
             x1, y1 = start
             x2, y2 = end
-            result, _ = self.model.planner.check_segment_collision(x1, y1, x2, y2, geom=agent_geom, obj_getter=custom_shape_getter)
+            result, _ = self.model.planner.check_segment_collision(x1, y1, x2, y2, geom=agent_geom)
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -722,7 +723,7 @@ class TestShapeAgentGeomEnvironment(unittest.TestCase):
                         ([(50.0, 30.0), (60.0, 40.0)], True, "Short 2-point path in free space"),
                         ([(60.0, 10.0), (80.0, 30.0)], False, "Path through geom obstacle"),]
         for path, expected, description in test_cases:
-            result = self.model.planner.compute_path_cost(path, geom=agent_geom, obj_getter=custom_shape_getter)
+            result = self.model.planner.compute_path_cost(path, geom=agent_geom)
             is_valid = (result != float("inf"))
             with self.subTest(msg=description):
                 self.assertEqual(is_valid, expected, description)
@@ -739,7 +740,7 @@ class TestShapeAgentGeomEnvironment(unittest.TestCase):
                     ([(45.0, 50.0), (55.0, 65.0), (70.0, 80.0)], True, "Valid path away from obstacles"),
                     ([(10.0, 10.0), (50.0, 50.0)], False, "Path crossing obstacles"),]
         for path, expected, description in test_cases:
-            result = self.model.planner.validate_path(path, geom=agent_geom, obj_getter=custom_shape_getter)[0]
+            result = self.model.planner.validate_path(path, geom=agent_geom)[0]
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -760,7 +761,7 @@ class TestShapeAgentHybridEnvironment(unittest.TestCase):
                     ((50.0, 70.0), True, "Circle in hybrid free space"),
                     ((80.0, 80.0), False, "Circle overlaps grid occupied point"),]
         for (x, y), expected, description in test_cases:
-            result = self.model.planner.check_collision(x, y, geom=agent_geom, obj_getter=custom_shape_getter)
+            result = self.model.planner.check_collision(x, y, geom=agent_geom)
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -774,7 +775,7 @@ class TestShapeAgentHybridEnvironment(unittest.TestCase):
                     ((30.0, 30.0), False, "Goal in grid zone obstacle"),
                     ((80.0, 35.0), True, "Goal far from obstacles"),]
         for goal, expected, description in test_cases:
-            result = self.model.planner.check_goal_feasible(goal, geom=agent_geom, obj_getter=custom_shape_getter)["feasible"]
+            result = self.model.planner.check_goal_feasible(goal, geom=agent_geom)["feasible"]
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -789,7 +790,7 @@ class TestShapeAgentHybridEnvironment(unittest.TestCase):
         for start, end, expected, description in test_cases:
             x1, y1 = start
             x2, y2 = end
-            result, _ = self.model.planner.check_segment_collision(x1, y1, x2, y2, geom=agent_geom, obj_getter=custom_shape_getter)
+            result, _ = self.model.planner.check_segment_collision(x1, y1, x2, y2, geom=agent_geom)
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 
@@ -800,7 +801,7 @@ class TestShapeAgentHybridEnvironment(unittest.TestCase):
                         ([(50.0, 30.0), (60.0, 40.0)], True, "Short 2-point path in free space"),
                         ([(60.0, 10.0), (80.0, 30.0)], False, "Path through geom obstacle"),]
         for path, expected, description in test_cases:
-            result = self.model.planner.compute_path_cost(path, geom=agent_geom, obj_getter=custom_shape_getter)
+            result = self.model.planner.compute_path_cost(path, geom=agent_geom)
             is_valid = (result != float("inf"))
             with self.subTest(msg=description):
                 self.assertEqual(is_valid, expected, description)
@@ -816,7 +817,7 @@ class TestShapeAgentHybridEnvironment(unittest.TestCase):
                     ([(70.0, 40.0), (80.0, 50.0), (85.0, 60.0)], True, "Valid path in corner"),
                     ([(10.0, 10.0), (50.0, 50.0), (80.0, 80.0)], False, "Path through multiple obstacles"),]
         for path, expected, description in test_cases:
-            result = self.model.planner.validate_path(path, geom=agent_geom, obj_getter=custom_shape_getter)[0]
+            result = self.model.planner.validate_path(path, geom=agent_geom)[0]
             with self.subTest(msg=description):
                 self.assertEqual(result, expected, description)
 

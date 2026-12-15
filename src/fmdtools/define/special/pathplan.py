@@ -60,19 +60,24 @@ class PathPlannerParameter(Parameter):
     max_replan_attempts: int = 3
     collision_check_resolution: float = 0.5
 
+    traversable: str = 'traversable' # property to get for traversability
+    cost: str = 'cost' # property to get for cost
+    goal_allowed: str = 'goal_allowed' # property to get for goal_allowed
 
 
 class PathPlannerBase(BaseObject):
     """
     Universal base path planner for Coords, GeomArchs, and Environments.
 
-    Users can supply a custom cost function via:
-        planner.cost_function = fn
-
-    where fn is one of:
-        fn(path, planner)  -> float
-        fn(path)           -> float
-        fn(segment_costs)  -> float
+    Parameters
+    ----------
+    cost_function : function
+        User-provided cost function of form:
+            fn(path, planner)  -> float,
+            fn(path)           -> float, or
+            fn(segment_costs)  -> float
+    obj_getter : function
+        User-provided object getter for environments with GeomArchs in them.
 
     Examples
     --------
@@ -92,7 +97,7 @@ class PathPlannerBase(BaseObject):
     {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
     """
 
-    __slots__ = ('env', 'cost_function',
+    __slots__ = ('env', 'cost_function', 'obj_getter',
                  'computation_history', 'rejected_paths', 'replan_reasons',)
 
     # Container references
@@ -100,10 +105,14 @@ class PathPlannerBase(BaseObject):
     container_p = PathPlannerParameter   # PathPlannerParameter
     #container_m = None   # Mode
 
-    def __init__(self, cost_function=None, **kwargs):
+    def __init__(self, cost_function=None, obj_getter=None, **kwargs):
         super().__init__(**kwargs)
         self.env = None
         self.cost_function = None #have the user set externally
+        if obj_getter is None:
+            self.obj_getter = default_shape_getter
+        else:
+            self.obj_getter = obj_getter
 
         self.computation_history = []
         self.rejected_paths = []
@@ -177,10 +186,13 @@ class PathPlannerBase(BaseObject):
         >>> pp.query_point(2,2)
         {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         """
+        kwargs = {'traversable': self.p.traversable,
+                  'cost': self.p.cost,
+                  'goal_allowed': self.p.goal_allowed}
         return self.env.get_point_path_properties(x, y, **kwargs)
 
     ## NOTE: Currently True means no collision (space free), this may be confusing for users
-    def check_collision(self, x, y, geom=None, traversable='traversable', **kwargs):
+    def check_collision(self, x, y, geom=None, **kwargs):
         """
         Return True if traversable.
 
@@ -201,11 +213,10 @@ class PathPlannerBase(BaseObject):
         np.True_
         """
         if geom is None:
-            return self.query_point(x, y, traversable=traversable)["traversable"]
+            return self.query_point(x, y)["traversable"]
         return self.check_shape_collision(x, y, geom, **kwargs)[0]
 
-    def check_shape_collision(self, x, y, geom, shape_name="shape",
-                              obj_getter=default_shape_getter, traversable='traversable'):
+    def check_shape_collision(self, x, y, geom, shape_name="shape"):
         """
         Check if a given Geom moving to (x,y) collides with obstacles.
         
@@ -217,9 +228,7 @@ class PathPlannerBase(BaseObject):
             The agent shape (Geom object)
         shape_name : str
             Name of agent shape
-        obj_getter : function
-            Function to call to get the correct buffers for a given object.
-        
+
         Returns
         -------
         tuple (is_traversable, collision_info)
@@ -227,26 +236,24 @@ class PathPlannerBase(BaseObject):
         #print("check_shape_collision called")  # Already printing, so this works.
         if geom is None: # or self.p.agent_radius == 0.0:
             #print("Early return: no geom or zero radius")
-            return self.query_point(x, y, traversable=traversable)["traversable"], {}
-        shape = obj_getter(geom, shape_name=shape_name)
+            return self.query_point(x, y)["traversable"], {}
+        shape = self.obj_getter(geom, shape_name=shape_name)
         if shape is None: # or self.p.agent_radius == 0.0:
             #print("Early return: failed to get buffered shape or zero radius")
-            return self.query_point(x, y, traversable=traversable)["traversable"], {}
+            return self.query_point(x, y)["traversable"], {}
 
         try:
             query_shape = translate(shape, xoff=x, yoff=y)
             #print("Translated shape:", query_shape, query_shape.bounds)
         except Exception as e:
             #print(f"Warning: Could not translate shape: {e}")
-            return self.query_point(x, y, traversable=traversable)["traversable"], {}
-        coli = self.env.check_shape_collision(query_shape, obj_getter=obj_getter,
-                                              traversable=traversable)
+            return self.query_point(x, y)["traversable"], {}
+        coli = self.env.check_shape_collision(query_shape, obj_getter=self.obj_getter)
         return coli['is_traversable'], coli
 
 # --- Segment-level collision ---
     def _query_segment_shape(self, x1, y1, x2, y2, geom, shape_name="shape",
-                             obj_getter=default_shape_getter, resolution=None,
-                             **kwargs):
+                             resolution=None, **kwargs):
         """
         Sweep a shape along a segment, sampling at regular intervals.
 
@@ -264,8 +271,6 @@ class PathPlannerBase(BaseObject):
             The agent shape (Geom object)
         shape_name : str
             Name of agent shape
-        obj_getter : function
-            Function to call to get the correct buffers for a given object.
         resolution : float, optional
             Distance between sample points. If None, uses collision_check_resolution.
 
@@ -282,10 +287,11 @@ class PathPlannerBase(BaseObject):
         if resolution is None:
             resolution = getattr(self.p, 'collision_check_resolution', 0.5)
 
-        shape = obj_getter(geom, shape_name)
+        shape = self.obj_getter(geom, shape_name)
         if shape is None:
             # Fallback to point-based check
-            is_free, collision_pts = self.check_segment_collision(x1, y1, x2, y2, shape_name=shape_name, obj_getter=obj_getter)
+            is_free, collision_pts = self.check_segment_collision(x1, y1, x2, y2,
+                                                                  shape_name=shape_name)
             if not is_free:
                 return {"traversable": False, "cost": float('inf'),
                         "collision_info": {"blocked_cells": [], "blocked_geoms": []},
@@ -321,7 +327,9 @@ class PathPlannerBase(BaseObject):
                         "collision_info": collision_info, "cells_visited": cells_visited}
 
             # --- Check grid cells (Coords / Hybrid) ---
-            t, c, coli, cells = self.env.check_shape_properties(query_shape, obj_getter=obj_getter, **kwargs)
+            t, c, coli, cells = self.env.check_shape_properties(query_shape,
+                                                                obj_getter=self.obj_getter,
+                                                                **kwargs)
             if not t:
                 return {"traversable": t, "cost": total_cost,
                         "collision_info": collision_info, "cells_visited": cells_visited}
@@ -335,8 +343,7 @@ class PathPlannerBase(BaseObject):
                 "collision_info": collision_info, "cells_visited": cells_visited}
 
     def check_segment_collision(self, x1, y1, x2, y2, geom=None, shape_name="shape",
-                                obj_getter=default_shape_getter, resolution=None,
-                                traversable='traversable'):
+                                resolution=None):
         """
         Check if a line segment from (x1, y1) to (x2, y2) is collision-free.
         
@@ -351,8 +358,6 @@ class PathPlannerBase(BaseObject):
             The agent shape. If None, treats agent as a point.
         shape_name : str
             Name of agent shape
-        obj_getter : function
-            Function to call to get the correct buffers for a given object.
         resolution : float, optional
             Distance between sample points for shape checks.
             If None, uses collision_check_resolution.
@@ -369,9 +374,7 @@ class PathPlannerBase(BaseObject):
                                             resolution=resolution)
             return result["traversable"], result["collision_info"]
         else:
-            return self.env.check_segment_collision(x1, y1, x2, y2,
-                                                    traversable=traversable,
-                                                    obj_getter=obj_getter)
+            return self.env.check_segment_collision(x1, y1, x2, y2, obj_getter=self.obj_getter)
 
     def check_goal_feasible(self, goal, geom=None, **kwargs):
         """
@@ -615,7 +618,9 @@ class PathPlannerBase(BaseObject):
         >>> pp = PathPlannerBase()
         >>> pp.init_environment(ExampleGrid())
         >>> straight = lambda start, goal, planner, **kw: [start, goal]
-        >>> path = pp.compute_path((9, 9), (9, 9), planner=straight)
+        >>> path = pp.compute_path((2, 7), (9, 9), planner=straight)
+        >>> path
+        ((2, 7), (9, 9))
         >>> pp.s.planned
         True
         """
