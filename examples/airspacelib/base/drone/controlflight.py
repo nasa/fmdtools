@@ -19,7 +19,7 @@ specific language governing permissions and limitations under the License.
 
 from fmdtools.define.block.function import Function
 from fmdtools.define.container.mode import Mode
-from fmdtools.define.pathplan import PathPlannerBase
+from fmdtools.define.special.pathplan import BasePathPlanner
 
 from fmdtools_examples.airspacelib.base.common.position import Trajectories
 from fmdtools_examples.airspacelib.base.common.force import Force
@@ -82,7 +82,7 @@ class ControlFlight(Function):
         """Add the desired trajectory local flow to the Function."""
         self.perc_traj = self.trajectories.create_local("perc_traj")
         self.des_traj = self.trajectories.create_local("des_traj")
-        # self.planner = PathPlannerBase()
+        # self.planner = BasePathPlanner()
 
     def static_behavior(self):
         """

@@ -718,7 +718,6 @@ def extract_intersection_point(intersection):
     Examples
     --------
     >>> from shapely.geometry import Point, LineString
-    >>> pp = PathPlannerBase()
     >>> extract_intersection_point(Point(3, 4))
     (3.0, 4.0)
     >>> extract_intersection_point(LineString([(0, 0), (2, 2)]))
