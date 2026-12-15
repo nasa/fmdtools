@@ -261,8 +261,7 @@ class ActionArchitecture(Architecture):
     max_action_prop = "until_false"
     per_timestep = False
     default_track = ('acts', 'flows', 'active_actions', 'i')
-    flexible_roles = ['flow', 'act', 'cond']
-    roletypes = ['container']
+    flexible_roles = Architecture.flexible_roles + ['act', 'cond']
     rolename = 'aa'
     container_m = Mode
 

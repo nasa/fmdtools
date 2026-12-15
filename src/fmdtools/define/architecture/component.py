@@ -63,8 +63,7 @@ class ComponentArchitecture(Architecture):
     """
 
     __slots__ = ['comps']
-    flexible_roles = ['flow', 'comp']
-    roletypes = ['container']
+    flexible_roles = Architecture.flexible_roles + ['comp']
     default_track = ('comps', 'flows', 'i')
     rolename = 'ca'
     container_m = Mode

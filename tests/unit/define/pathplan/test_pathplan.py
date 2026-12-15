@@ -26,7 +26,7 @@ from fmdtools.define.architecture.function import FunctionArchitecture
 from fmdtools.define.object.coords import Coords, CoordsParam
 from fmdtools.define.architecture.geom import GeomArchitecture
 from fmdtools.define.object.geom import GeomParameter, GeomPoly, GeomPoint
-from fmdtools.define.special.pathplan import PathPlannerParameter, PathPlannerBase
+from fmdtools.define.special.pathplan import PathPlannerParameter, BasePathPlanner
 from fmdtools.define.special.environment import Environment
 
 ## TODO: remove reliance on @property definitions
@@ -35,7 +35,7 @@ from fmdtools.define.special.environment import Environment
 # ============================================================================
 # 2. SHARED PARAMETERS
 # ============================================================================
-class BasePlannerParameter(PathPlannerParameter):
+class TestPlannerParameter(PathPlannerParameter):
     start_point: tuple = (10.0, 10.0)
     end_point: tuple = (100.0, 100.0)
 
@@ -44,7 +44,7 @@ class BasePlannerParameter(PathPlannerParameter):
 # 3. SHARED PLANNER SETUP UTILITY
 # ============================================================================
 def setup_planner(arch, environment):
-    arch.add_fxn('planner', PathPlannerBase, p={
+    arch.add_fxn('planner', BasePathPlanner, p={
         'start_point': arch.p.start_point,
         'end_point': arch.p.end_point,
         'blocksize': arch.p.blocksize,
@@ -55,8 +55,7 @@ def setup_planner(arch, environment):
         'max_replan_attempts': arch.p.max_replan_attempts,
         'collision_check_resolution': arch.p.collision_check_resolution
     })
-    arch.fxns['planner'].obj_getter=custom_shape_getter
-    arch.fxns['planner'].init_environment(environment)
+    arch.fxns['planner'].init_planner(environment, obj_getter=custom_shape_getter)
 
 
 # ============================================================================
@@ -153,6 +152,7 @@ def custom_shape_getter(geom_obj, shape_name=None):
 # ============================================================================
 class GridEnvironmentParam(CoordsParam):
     """Grid environment parameters."""
+
     blocksize: float = 10.0
 
 class GridEnvironment(Coords):
@@ -192,7 +192,7 @@ class HybridEnvironment(Environment):
 # 8. GEOM ARCHITECTURES
 # ============================================================================
 class ObstacleGeomArch(GeomArchitecture):
-    container_p = BasePlannerParameter
+    container_p = TestPlannerParameter
     def init_architecture(self, **kwargs):
         self.add_geom("restricted_zone", RestrictedZoneGeom, s={'cost': 100.0, 'traversable': False, 'goal_allowed': False})
         self.add_geom("obstacle_60_60", OccupiedPointGeom, s={'cost': float('inf'), 'traversable': False, 'goal_allowed': False})
@@ -229,7 +229,7 @@ class CircleAgentParameter(PathPlannerParameter):
 # ============================================================================
 # --- Point-agent architectures ---
 class GridArchitecture(FunctionArchitecture):
-    container_p = BasePlannerParameter
+    container_p = TestPlannerParameter
     __slots__ = ('env', 'planner')
     def init_architecture(self, **kwargs):
         x_size = int(self.p.end_point[0] / self.p.blocksize) + 1
@@ -239,7 +239,7 @@ class GridArchitecture(FunctionArchitecture):
         self.planner = self.fxns['planner']
 
 class GeomEnvironmentArchitecture(FunctionArchitecture):
-    container_p = BasePlannerParameter
+    container_p = TestPlannerParameter
     default_sp = {'end_time': 15}
     __slots__ = ('env', 'planner')
     def init_architecture(self, **kwargs):
@@ -248,7 +248,7 @@ class GeomEnvironmentArchitecture(FunctionArchitecture):
         self.planner = self.fxns['planner']
 
 class HybridArchitecture(FunctionArchitecture):
-    container_p = BasePlannerParameter
+    container_p = TestPlannerParameter
     default_sp = {'end_time': 15}
     __slots__ = ('grid', 'geom_arch', 'env', 'planner')
     def init_architecture(self, **kwargs):
@@ -262,7 +262,7 @@ class HybridArchitecture(FunctionArchitecture):
 
 # --- Circle-agent architectures ---
 class CircleGridArchitecture(FunctionArchitecture):
-    container_p = BasePlannerParameter
+    container_p = TestPlannerParameter
     __slots__ = ('grid', 'geom_arch', 'env', 'planner',)
     def init_architecture(self, **kwargs):
         x_size = int(self.p.end_point[0] / self.p.blocksize) + 1
@@ -282,7 +282,7 @@ class CircleGeomArchitecture(FunctionArchitecture):
         self.planner = self.fxns['planner']
 
 class CircleHybridArchitecture(FunctionArchitecture):
-    container_p = BasePlannerParameter
+    container_p = TestPlannerParameter
     __slots__ = ('grid', 'geom_arch', 'env', 'planner',)
     def init_architecture(self, **kwargs):
         x_size = int(self.p.end_point[0] / self.p.blocksize) + 1
@@ -846,7 +846,7 @@ if __name__ == '__main__':
     ax.plot(x,y)
 
     # rrt-star
-    c.planner.compute_path((0.0, 0.0), (90.0, 90.0), planner=rrt_star_planner)
-    x = [i[0] for i in c.planner.s.flightplan]
-    y = [i[1] for i in c.planner.s.flightplan]
-    ax.plot(x,y)
+    # c.planner.compute_path((0.0, 0.0), (90.0, 90.0), planner=rrt_star_planner)
+    # x = [i[0] for i in c.planner.s.flightplan]
+    # y = [i[1] for i in c.planner.s.flightplan]
+    # ax.plot(x,y)

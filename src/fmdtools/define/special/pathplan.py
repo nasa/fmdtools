@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Module for representing path planners with the :class:`PathPlannerBase` class.
+Module for representing path planners with the :class:`BasePathPlanner` class.
 
 Also contains functions:
 
@@ -56,6 +56,9 @@ class PathPlannerState(State):
     pt: int = 0
     last_valid_path: tuple = ()
     replanning_triggered: bool = False
+    computation_history: list = []
+    rejected_paths: list = []
+    replan_reasons: list = []
 
 
 class PathPlannerParameter(Parameter):
@@ -77,23 +80,33 @@ class PathPlannerParameter(Parameter):
     goal_allowed: str = 'goal_allowed' # property to get for goal_allowed
 
 
-class PathPlannerBase(BaseObject):
+class BasePathPlanner(BaseObject):
     """
-    Universal base path planner for Coords, GeomArchs, and Environments.
+    Universal extensible path planner for Coords, GeomArchs, and Environments.
 
     Parameters
     ----------
-    cost_function : function
-        User-provided cost function of form:
-            fn(path, planner)  -> float,
-            fn(path)           -> float, or
-            fn(segment_costs)  -> float
-    obj_getter : function
-        User-provided object getter for environments with GeomArchs in them.
+    See: init_planner.
 
     Examples
     --------
-    The path planner relies on methods in their respective classes with consistent behavior:
+    Typical usage would involve embedding this planner in a block of interest, e.g.:
+    >>> class ExamplePlannerFunction(Function):
+    ...    flow_env = ExampleHybrid
+    ...    object_plan = BasePathPlanner
+    ...    default_track = Function.default_track + ['plan']
+    ...
+    ...    def init_block(self, **kwargs):
+    ...        self.plan.init_planner(self.env)
+
+    >>> ExamplePlannerFunction()
+    exampleplannerfunction ExamplePlannerFunction
+    - t=Time(time=-0.1, timers={})
+    - env=ExampleHybrid(c=(), ga=())
+    - plan=BasePathPlanner(s=(flightplan=(), planned=False, pt=0, last_valid_path=(), replanning_triggered=False, computa...
+
+
+    Note that this class relies on consistent interfaces from Coords/Environment/GeomArch:
     >>> ega = ExampleGeomArch()
     >>> # Inside the small circle at (8,8)
     >>> ega.get_point_path_properties(8,8)
@@ -109,45 +122,44 @@ class PathPlannerBase(BaseObject):
     {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
     """
 
-    __slots__ = ('env', 'cost_function', 'obj_getter',
-                 'computation_history', 'rejected_paths', 'replan_reasons',)
+    __slots__ = ('env', 'obj_getter',)
 
-    # Container references
     container_s = PathPlannerState   # PathPlannerState
     container_p = PathPlannerParameter   # PathPlannerParameter
-    #container_m = None   # Mode
+    default_track = {'s': ['flightplan', 'planned', 'pt', 'replanning_triggered']}
 
-    def __init__(self, cost_function=None, obj_getter=None, **kwargs):
+    def __init__(self, env = None, obj_getter=None, **kwargs):
         super().__init__(**kwargs)
-        self.env = None
-        self.cost_function = None #have the user set externally
-        if obj_getter is None:
-            self.obj_getter = default_shape_getter
-        else:
-            self.obj_getter = obj_getter
-
-        self.computation_history = []
-        self.rejected_paths = []
-        self.replan_reasons = []
-
+        self.init_planner(env=env, obj_getter=obj_getter, warn_none=False)
 
 # --- Environment initialization ---    
-    def init_environment(self, env):
+    def init_planner(self, env, obj_getter=None, warn_none=True):
         """
         Initialize with either Coords, Geom, or GeomArchitecture.
 
+        Parameters
+        ----------
+        env : Environment, Coords, or GeomArch
+            Environment object to plan over.
+        obj_getter : function
+            User-provided object getter for environments with GeomArchs in them.
+
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(None)
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(None)
         Traceback (most recent call last):
             ...
         ValueError: Environment cannot be None.
         """
-        if env is None:
+        if warn_none and env is None:
             raise ValueError("Environment cannot be None.")
-
         self.env = env
+
+        if obj_getter is None:
+            self.obj_getter = default_shape_getter
+        else:
+            self.obj_getter = obj_getter
 
     def query_point(self, x, y, **kwargs):
         """
@@ -157,22 +169,22 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(ExampleGrid())
         >>> # Not traversable, not goal_allowed
         >>> pp.query_point(2,2)
         {'traversable': np.False_, 'cost': inf, 'goal_allowed': np.False_}
         >>> # Traversable region
         >>> pp.query_point(9,9)
         {'traversable': np.True_, 'cost': np.float64(1.0), 'goal_allowed': np.True_}
-        >>> pp.init_environment(ExampleGeomArch())
+        >>> pp.init_planner(ExampleGeomArch())
         >>> # Inside the small circle at (8,8)
         >>> pp.query_point(8,8)
         {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
         >>> # Outside the circle
         >>> pp.query_point(1,1)
         {'cost': 0.0, 'traversable': np.True_, 'goal_allowed': np.True_}
-        >>> pp.init_environment(ExampleHybrid())
+        >>> pp.init_planner(ExampleHybrid())
         >>> # Hybrid at (8,8): both grid and geom allow
         >>> pp.query_point(8,8)
         {'cost': inf, 'traversable': np.False_, 'goal_allowed': np.False_}
@@ -197,13 +209,13 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(ExampleGrid())
         >>> pp.check_collision(2,2)
         np.False_
         >>> pp.check_collision(9,9)
         np.True_
-        >>> pp.init_environment(ExampleGeomArch())
+        >>> pp.init_planner(ExampleGeomArch())
         >>> pp.check_collision(8,8)
         np.False_
         >>> pp.check_collision(1,1)
@@ -242,7 +254,7 @@ class PathPlannerBase(BaseObject):
         try:
             query_shape = translate(shape, xoff=x, yoff=y)
             #print("Translated shape:", query_shape, query_shape.bounds)
-        except Exception as e:
+        except Exception:
             #print(f"Warning: Could not translate shape: {e}")
             return self.query_point(x, y)["traversable"], {}
         coli = self.env.check_shape_collision(query_shape, obj_getter=self.obj_getter)
@@ -379,15 +391,15 @@ class PathPlannerBase(BaseObject):
         
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(ExampleGrid())
         >>> # Not traversable (2,2) and not goal_allowed
         >>> pp.check_goal_feasible((2,2))['feasible']
         False
         >>> # Traversable and goal_allowed region!
         >>> pp.check_goal_feasible((9,9))['feasible']
         True
-        >>> pp.init_environment(ExampleGeomArch())
+        >>> pp.init_planner(ExampleGeomArch())
         >>> # Inside the small circle at (8,8): not traversable and not goal_allowed
         >>> pp.check_goal_feasible((8,8))['feasible']
         False
@@ -420,8 +432,8 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(ExampleGrid())
         >>> pp.validate_path([(1, 1)])
         (False, None, {'error': 'Path too short'})
         """
@@ -478,7 +490,7 @@ class PathPlannerBase(BaseObject):
         shape_name : str
             Name for shape lookup.
         cost_fn : callable, optional
-            User-supplied cost function override.
+            User-supplied cost function override, see PathPlanBase.cost_function.
 
         Returns
         -------
@@ -487,8 +499,8 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(ExampleGrid())
         >>> pp.compute_path_cost([(1, 1)])
         inf
         """
@@ -532,11 +544,35 @@ class PathPlannerBase(BaseObject):
                 segment_costs.append(result["cost"])
 
         # Apply custom cost function if provided
-        if cost_fn is not None:
-            self.cost_function = cost_fn
+        return self.cost_function(path, segment_costs, cost_fn=cost_fn, **kwargs)
 
-        if self.cost_function is not None:
-            fn = self.cost_function
+    def cost_function(self, path, segment_costs, **kwargs):
+        """
+        User-definable/overridable cost function.
+
+        Default behavior is to sum segment_costs or allow a custom-provided user cost
+        function of the form:
+            User-provided cost function of form:
+                fn(path, planner)  -> float,
+                fn(path)           -> float, or
+                fn(segment_costs)  -> float
+
+        Parameters
+        ----------
+        path : tuple
+            Tuple of points for the path.
+        segment_costs : list
+            List of costs returned from "cost" attribute in the environment over the path.
+        **kwargs: kwargs
+            Keyword arguments to the cost function.
+
+        Returns
+        -------
+        cost : float
+            Total cost over the path.
+        """
+        if kwargs.get('cost_fn') is not None:
+            fn = kwargs.get('cost_fn')
             try:
                 return float(fn(path, self))
             except TypeError:
@@ -549,8 +585,6 @@ class PathPlannerBase(BaseObject):
                 return float(fn(segment_costs))
             except Exception as e:
                 print(f"Warning: custom cost function failed: {e}")
-
-        # Default: sum of segment costs
         return sum(segment_costs)
 
     def compute_path_length(self, path):
@@ -569,7 +603,7 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
+        >>> pp = BasePathPlanner()
         >>> round(pp.compute_path_length([(0,0), (3,4)]),2)
         5.0
         >>> pp.compute_path_length([(0,0)])
@@ -596,7 +630,7 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
+        >>> pp = BasePathPlanner()
         >>> pp.compute_number_path_steps([(0,0), (1,1), (2,2)])
         3
         >>> pp.compute_number_path_steps([])
@@ -625,8 +659,8 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
-        >>> pp.init_environment(ExampleGrid())
+        >>> pp = BasePathPlanner()
+        >>> pp.init_planner(ExampleGrid())
         >>> straight = lambda start, goal, planner, **kw: [start, goal]
         >>> path = pp.compute_path((2, 7), (9, 9), planner=straight)
         >>> path
@@ -636,7 +670,7 @@ class PathPlannerBase(BaseObject):
         """
         goal_check = self.check_goal_feasible(goal, geom=geom)
         if not goal_check["feasible"]:
-            self.replan_reasons.append(goal_check["reason"])
+            self.s.replan_reasons.append(goal_check["reason"])
             self.s.flightplan = ()
             self.s.planned = False
             return ()
@@ -647,10 +681,10 @@ class PathPlannerBase(BaseObject):
 
         path = planner(start, goal, self, **kwargs)
 
-        self.computation_history.append({"start": start,
-                                         "goal": goal,
-                                         "path": path,
-                                         "cost": self.compute_path_cost(path) if path else None,})
+        self.s.computation_history.append({"start": start,
+                                           "goal": goal,
+                                           "path": path,
+                                           "cost": self.compute_path_cost(path) if path else None,})
 
         self.s.flightplan = tuple(path) if path else ()
         self.s.pt = 0
@@ -671,7 +705,7 @@ class PathPlannerBase(BaseObject):
 
             if not path:
                 attempts += 1
-                self.replan_reasons.append("Planner returned empty path.")
+                self.s.replan_reasons.append("Planner returned empty path.")
                 continue
 
             valid, bad_idx, details = self.validate_path(path, geom=geom, use_shape_collision=use_shape_collision)
@@ -680,12 +714,12 @@ class PathPlannerBase(BaseObject):
                 self.s.replanning_triggered = False
                 return path, attempts
 
-            self.rejected_paths.append({"path": path,
-                                        "invalid_segment": bad_idx,
-                                        "details": details,
-                                        "attempt": attempts,})
+            self.rejected_paths.s.append({"path": path,
+                                          "invalid_segment": bad_idx,
+                                          "details": details,
+                                          "attempt": attempts,})
 
-            self.replan_reasons.append(f"Invalid segment {bad_idx}")
+            self.s.replan_reasons.s.append(f"Invalid segment {bad_idx}")
             attempts += 1
 
         self.s.replanning_triggered = True
@@ -699,7 +733,7 @@ class PathPlannerBase(BaseObject):
 
         Examples
         --------
-        >>> pp = PathPlannerBase()
+        >>> pp = BasePathPlanner()
         >>> pp.s.flightplan = ((0, 0), (1, 1), (2, 2))
         >>> pp.s.planned = True
         >>> pp.s.pt = 0
@@ -815,7 +849,7 @@ def _get_neighbors_astar(pos, path_planner, step_size):
 # A* ALGORITHM
 # ==============================================================================
 def astar_planner(start, goal, path_planner, **kwargs):
-    """A* integrated with PathPlannerBase."""
+    """A* integrated with BasePathPlanner."""
     max_iterations = kwargs.get("max_iterations", 5000)
     step_size = kwargs.get("step_size", getattr(path_planner.p, 'max_distance', 5.0))
     goal_tol = kwargs.get("goal_threshold", 0.5)
@@ -895,7 +929,7 @@ def _reconstruct_path(came_from, current):
 # RRT ALGORITHM
 # ==============================================================================
 def rrt_planner(start, goal, path_planner, **kwargs):
-    """RRT integrated with PathPlannerBase."""
+    """RRT integrated with BasePathPlanner."""
     max_iterations = kwargs.get("max_iterations", 5000)
     step_size = kwargs.get("step_size", getattr(path_planner.p, 'max_distance', 5.0))
     goal_bias = kwargs.get("goal_bias", 0.1)
@@ -1004,7 +1038,7 @@ def _is_descendant(candidate_idx, potential_ancestor_idx, parents):
     return False
 
 def rrt_star_planner(start, goal, path_planner, **kwargs):
-    """RRT* integrated with PathPlannerBase. Rewires the tree for lower-cost paths."""
+    """RRT* integrated with BasePathPlanner. Rewires the tree for lower-cost paths."""
     max_iterations = kwargs.get("max_iterations", 5000)
     step_size = kwargs.get("step_size", getattr(path_planner.p, 'max_distance', 5.0))
     goal_bias = kwargs.get("goal_bias", 0.15)
@@ -1198,6 +1232,20 @@ class ExampleHybrid(Environment):
     arch_ga = ExampleGeomArch
 
 
+from fmdtools.define.block.function import Function
+
+class ExamplePlannerFunction(Function):
+    flow_env = ExampleHybrid
+    object_plan = BasePathPlanner
+    default_track = Function.default_track + ['plan']
+
+    def init_block(self, **kwargs):
+        self.plan.init_planner(self.env)
+
+
+
 if __name__ == "__main__":
+    ef = ExamplePlannerFunction()
+    # hist = ef.plan.create_hist([1,2])
     import doctest
     doctest.testmod(verbose=True)

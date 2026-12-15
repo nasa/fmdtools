@@ -93,7 +93,6 @@ class Function(Block):
 
     __slots__ = ["ca", "aa", "fa", "args_f"]
     default_track = ["ca", "aa", "fa"]+Block.default_track
-    roletypes = ['container', 'flow', 'arch']
 
     def __init__(self, name=None, args_f=dict(), **kwargs):
         """

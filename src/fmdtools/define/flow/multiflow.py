@@ -112,7 +112,7 @@ class MultiFlow(Flow):
     __slots__ = ['glob', '__dict__']
     check_dict_creation = False
     flexible_roles = ['local']
-    roletypes = ['container', 'local']
+    roletypes = Flow.roletypes + ['local']
 
     def __init__(self, name='', root='', glob=[], track=['s'], locals={}, **kwargs):
         """Initialize MultiFlow (glob is global MultiFlow)."""
