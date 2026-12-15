@@ -7,7 +7,7 @@ The airspacelib package extends the fmdtools modeling and simulation library wit
 
 It also provides a number of worked examples of drone modelling in a range of use-cases, including drone in-flight contingency management and wildfire response.
 
-You can view a short overview of each in the :doc:`Wildfire Response Demo Presentation <wildfire_response/demo_overview>`, :doc:`Contingency Management Demo Presentation <contingency_management/demo_overview>`, and :doc:`Water Rescue Demo Presentation <water_rescue/demo_overview>`
+You can view a short overview of each in the :doc:`Wildfire Response Demo Presentation <wildfire_response/demo_overview>`, :doc:`Contingency Management Demo Presentation <contingency_management/demo_overview>`, :doc:`Water Rescue Demo Presentation <water_rescue/demo_overview>`, and :doc:`Demo: Modeling of Aircraft Landing Contingency Scenarios <aircraft_landing/demo_overview>`
 
 Further description and use of the model is given in the provided notebooks:
 
@@ -29,13 +29,12 @@ Further description and use of the model is given in the provided notebooks:
 Hulse, D. E., Mbaye, S., & Davies, M. D. (2025). Determining Optimal Asset Location for Rapid and Efficient Wildfire Suppression: A Simulation-Based Approach. In AIAA SCITECH 2025 Forum (p. 0451).
 
 
-
 Package Structure
 ---------------------------------------------
 
 The airspacelib package has the following structure:
 
-- airspacelib.base: base classes that can be adapted to new case studies
+- airspacelib.base: base classes that can be adapted to new case studies. Classes are split between common classes (in `common`), drone-related classes (in `drone`) and aircraft-related classes (in `plane`).
 
 - airspacelib.contingency_management: model of a drone that must perform in-flight contingency management to respond to battery depletion and airspace intrusion scenarios.
 
