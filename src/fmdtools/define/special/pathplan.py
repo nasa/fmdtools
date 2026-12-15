@@ -3,6 +3,13 @@
 """
 Module for representing path planners with the :class:`PathPlannerBase` class.
 
+Also contains functions:
+
+- :function:`astar_planner`, for running a* for path planning.
+- :function:`rrt_planner`, for running the rrt algorithm for path planning.
+- :function:`rrt_star_planner` planner, for running the rrt* algorithm for path planning.
+
+
 Copyright © 2024, United States Government, as represented by the Administrator
 of the National Aeronautics and Space Administration. All rights reserved.
 
@@ -52,9 +59,7 @@ class PathPlannerState(State):
 
 
 class PathPlannerParameter(Parameter):
-    """
-    Static planner parameters (set at initialization).
-    """
+    """Static planner parameters (set at initialization)."""
 
     max_distance: float = 5.0
     blocksize: float = 2.5
@@ -144,21 +149,6 @@ class PathPlannerBase(BaseObject):
 
         self.env = env
 
-    @property
-    def get_env(self):
-        """
-        Examples
-        --------
-        >>> pp = PathPlannerBase()
-        >>> pp.get_env
-        Traceback (most recent call last):
-            ...
-        RuntimeError: Environment not initialized. Call init_environment() first.
-        """
-        if self.env is None:
-            raise RuntimeError("Environment not initialized. Call init_environment() first.")
-        return self.env
-    
     def query_point(self, x, y, **kwargs):
         """
         Unified hybrid environment point query.
@@ -619,6 +609,19 @@ class PathPlannerBase(BaseObject):
     def compute_path(self, start, goal, planner=None, geom=None, **kwargs):
         """
         Use external planner to compute a path.
+
+        Parameters
+        ----------
+        start : tuple
+            Starting point.
+        goal : tuple
+            End point.
+        planner : method
+            Method to call of form func(start, end, path_planner, **kwargs)
+        geom : str
+            Name of geom to check buffers against for feasiblity.
+        **kwargs
+            Keyword arguments to planner.
 
         Examples
         --------
