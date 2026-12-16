@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/nasa/fmdtools">
-    <img align="center" src="docs-source/figures/logo/logo-main.png" alt="fmdtools logo - main" width="375" />
+    <img align="center" src="docs-source/figures/logo/logo-main.svg" alt="fmdtools logo - main" width="375" />
   </a>
 </p>
 
