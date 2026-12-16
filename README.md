@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/nasa/fmdtools">
-    <img align="center" src="./docs-source/figures/logo/logo-main.png" alt="fmdtools logo - main" width="375" />
+    <img align="center" src="docs-source/figures/logo/logo-main.png" alt="fmdtools logo - main" width="375" />
   </a>
 </p>
 
@@ -24,23 +24,23 @@
 
 ## About
 
-![fmdtools design/simulation/analysis process](./docs-source/figures/drawio/overall_functionality.svg)
+![fmdtools design/simulation/analysis process](docs-source/figures/drawio/overall_functionality.svg)
 
 The fmdtools library provides the computational support needed to perform a simulation-based analysis of systems resilience, as shown above. This analysis of resilience can enable the quantification of risk and safety of given hazards in complex systems where there are dynamic interactions between the system, operators, and the environment.
 
 Key features include:
 
-<img align="left" width="100" height="100" src="./docs-source/figures/powerpoint/flexible.svg">
+<img align="left" width="100" height="100" src="docs-source/figures/powerpoint/flexible.svg">
 
 ### Flexible, LLM-Ready Modelling Paradigm
 Models in fmdtools use a straightforward and composable code-based representation of system structure and behavior. Since fmdtools models are based on open-source Python, models can be readily generated from your LLM of choice with the right prompting. Whether you want to model a simple component, a complex system-of-systems, or both, fmdtools can help.
 
-<img align="left" width="100" height="100" src="./docs-source/figures/powerpoint/powerful.svg">
+<img align="left" width="100" height="100" src="docs-source/figures/powerpoint/powerful.svg">
 
 ### Powerful Simulation Techniques
 Simulation techniques in fmdtools represent the state-of-the-art in dynamical systems modelling for resilience quantification. With fmdtools, you can simulate the dynamic effects of hazardous scenarios over a wide range of variables to quantify and optimize risk, resilience, and safety metrics. 
 
-<img align="left" width="100" height="100" src="./docs-source/figures/powerpoint/efficient.svg"> 
+<img align="left" width="100" height="100" src="docs-source/figures/powerpoint/efficient.svg"> 
 
 ### Efficient Analysis Process
 Readily-deployable analysis methods are built in to fmdtools to enable the rapid and iterative statistical analysis of simulation results. With fmdtools, you can easily leverage our existing methods to understand simulation results instead of spending hours implementing your own.
