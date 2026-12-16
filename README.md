@@ -1,8 +1,4 @@
-<p align="center">
-  <a href="https://github.com/nasa/fmdtools">
-    <img align="center" src="docs-source/figures/logo/logo-main.svg" alt="fmdtools logo - main" width="375" />
-  </a>
-</p>
+<img align="center" src="docs-source/figures/logo/logo-main.svg" alt="fmdtools logo - main" width="375" />
 
 # Overview
 
@@ -20,7 +16,7 @@
 
 **fmdtools** (Fault Model Design tools) is a Python library for modelling, simulating, and analyzing the resilience of complex systems. With fmdtools, you can (1) represent system structure and behavior in a model, (2) simulate the dynamic effects of hazardous scenarios on the system, and (3) analyze the results of simulations to understand and improve system resilience.
 
-[Documentation](https://fmdtools.readthedocs.io/en/latest/) · [Examples](https://fmdtools.readthedocs.io/en/latest/examples/Examples.html) · [Installation](#install-fmdtools) · [Contributing](https://fmdtools.readthedocs.io/en/latest/docs-source/Contributions.html)
+[Repository](https://github.com/nasa/fmdtools) · [Documentation](https://fmdtools.readthedocs.io/en/latest/) · [Examples](https://fmdtools.readthedocs.io/en/latest/examples/Examples.html) · [Installation](#install-fmdtools) · [Contributing](https://fmdtools.readthedocs.io/en/latest/docs-source/Contributions.html)
 
 ## About
 
