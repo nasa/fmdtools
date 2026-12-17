@@ -24,9 +24,24 @@ from fmdtools.define.architecture.function import FunctionArchitectureFlowGraph,
 from fmdtools.analyze.common import suite_for_plots
 from fmdtools.sim import propagate
 
+import subprocess
+import sys
 import unittest
 import networkx as nx
 from matplotlib import pyplot as plt
+
+
+def test_graph_without_ipython():
+    """Import and build a graph in a fresh interpreter without notebook support."""
+    subprocess.run(
+        [sys.executable, "-c",
+         "import sys\n"
+         "sys.modules['IPython'] = None\n"
+         "from fmdtools.analyze.graph.style import NodeStyle\n"
+         "NodeStyle().show_gv(disp=False)"],
+        check=True,
+    )
+
 
 class ModelGraphTests(unittest.TestCase):
     def setUp(self):

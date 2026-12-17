@@ -45,7 +45,6 @@ from typing import Optional, ClassVar
 
 from dataclasses import dataclass, asdict
 import networkx as nx
-from IPython.display import display, SVG
 import matplotlib.lines as mlines
 
 from fmdtools.analyze.common import setup_plot, handle_legend
@@ -76,6 +75,7 @@ def nx_plot_ending(fig, ax, title='', legend=True, saveas='', **kwargs):
 def gv_plot_ending(dot, disp=True, saveas=''):
     """Add additional options for gv plots."""
     if disp:
+        from IPython.display import display, SVG
         display(SVG(dot._repr_image_svg_xml()))
     save_dot(dot, saveas)
 
@@ -500,8 +500,6 @@ class NodeStyle(BaseStyle):
         Digraph, Graph = gv_import_check()
         dot = Digraph()
         dot.node('0', label=self.__class__.__name__, **self.gv_kwargs())
-        if disp:
-            display(SVG(dot._repr_image_svg_xml()))
         gv_plot_ending(dot, disp=disp, saveas=saveas)
         return dot
 
