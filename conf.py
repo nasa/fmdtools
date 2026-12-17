@@ -69,6 +69,13 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store', 'docs/', 'fmdtools-dev/'
 #
 html_theme = 'sphinx_rtd_theme'
 
+html_context = {
+    'current_version': {
+        'version': version,
+    },
+}
+
+
 html_theme_options = {"logo_only": True,
                       "collapse_navigation": False,
                       'version_selector': True,
