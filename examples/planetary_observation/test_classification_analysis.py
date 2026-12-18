@@ -1,0 +1,119 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+Check the satellite classifier across repeated observing conditions.
+
+Copyright © 2024, United States Government, as represented by the Administrator
+of the National Aeronautics and Space Administration. All rights reserved.
+
+The "Fault Model Design tools - fmdtools version 2" software is licensed
+under the Apache License, Version 2.0 (the "License"); you may not use this
+file except in compliance with the License. You may obtain a copy of the
+License at http://www.apache.org/licenses/LICENSE-2.0.
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+"""
+
+import importlib.util
+import unittest
+from unittest.mock import patch
+
+from fmdtools_examples.planetary_observation.model_classifier import (
+    ClassifyingSatellite,
+)
+from fmdtools_examples.planetary_observation.script_classification import (
+    run_classification_analysis,
+    run_classification_trials,
+)
+from fmdtools.sim import propagate
+
+import numpy as np
+
+
+@unittest.skipUnless(importlib.util.find_spec("sklearn"), "requires fmdtools[examples]")
+class TestClassificationTrials(unittest.TestCase):
+    def test_trials_match_independent_runs_and_average_each_scenario(self):
+        seeds = (0, 8, 31)
+        params = {"noise_std": 0.25}
+        trials = run_classification_trials(
+            iter(seeds),
+            params=params,
+            times=iter((1, 3)),
+            time_weights=iter((0.6, 0.4)),
+        )
+        self.assertEqual(trials.seeds, seeds)
+        reference = []
+        for seed in seeds:
+            model = ClassifyingSatellite(
+                p=params, r={"seed": seed}, sp={"run_stochastic": True}
+            )
+            result, history = propagate.fault_sample(
+                model,
+                trials.sample,
+                staged=False,
+                include_nominal=True,
+                showprogress=False,
+            )
+            reference.append(result)
+            self.assertEqual(trials.results[f"seed_{seed}"], result)
+            recorded = trials.histories[f"seed_{seed}"]
+            self.assertEqual(set(recorded), set(history))
+            for key, values in history.items():
+                np.testing.assert_array_equal(recorded[key], values, err_msg=key)
+        for key in reference[0]:
+            self.assertAlmostEqual(
+                trials.mean_result[key], np.mean([run[key] for run in reference])
+            )
+        self.assertEqual(params, {"noise_std": 0.25})
+        self.assertFalse(
+            np.array_equal(
+                trials.histories["seed_0"]["nominal.fxns.schedule.r.s.noise"],
+                trials.histories["seed_8"]["nominal.fxns.schedule.r.s.noise"],
+            )
+        )
+
+    def test_repeating_the_reference_keeps_fault_mass_and_timing(self):
+        trials = run_classification_trials(
+            (np.int64(4), 0),
+            stochastic=False,
+            params={"bias": 0.0},
+            time_weights=(0.6, 0.4),
+        )
+        # Both targets occur before minute 3. Only the early outage misses them.
+        self.assertEqual(len(trials.sample.scenarios()), 8)
+        self.assertAlmostEqual(sum(trials.fmea["sum_scenario_rate"].values()), 0.05)
+        for group in (("capture", "failed"), ("process", "failed")):
+            self.assertAlmostEqual(trials.fmea["average_missed_targets"][group], 1.2)
+            self.assertAlmostEqual(trials.fmea["expected_missed_targets"][group], 0.012)
+        self.assertAlmostEqual(
+            sum(trials.fmea["expected_missed_targets"].values()), 0.024
+        )
+
+    def test_reordering_seeds_and_disabling_staging_preserve_results(self):
+        first = run_classification_trials((0, 31))
+        second = run_classification_trials((31, 0), staged=False)
+        self.assertEqual(first.mean_result, second.mean_result)
+        self.assertEqual(first.fmea.data, second.fmea.data)
+        for seed in first.seeds:
+            result, history, sample, _ = run_classification_analysis(
+                seed=seed, stochastic=True
+            )
+            self.assertEqual(first.results[f"seed_{seed}"], result)
+            self.assertEqual(first.histories[f"seed_{seed}"], history)
+            self.assertEqual(sample.scen_names(), first.sample.scen_names())
+
+    def test_invalid_trials_fail_before_simulation(self):
+        with patch.object(propagate, "fault_sample") as simulate:
+            for seeds in ((), (-1,), (1, 1), (True,), (1.5,), ("2",)):
+                with self.subTest(seeds=seeds), self.assertRaises(ValueError):
+                    run_classification_trials(seeds)
+            with self.assertRaises(ValueError):
+                run_classification_trials((0, 1), time_weights=(0.1, 0.2))
+            simulate.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
