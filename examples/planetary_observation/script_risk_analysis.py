@@ -4,7 +4,7 @@
 Demonstrate packet-delivery risk with seeded satellite simulations and FMEA.
 
 The single-fault catalogue and its rates are synthetic, not an exhaustive
-mission probability model. See risk_analysis.rst for the weighting convention.
+mission probability model. See demo_risk_analysis.ipynb for the weights.
 
 Copyright © 2024, United States Government, as represented by the Administrator
 of the National Aeronautics and Space Administration. All rights reserved.
