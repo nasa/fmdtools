@@ -45,7 +45,7 @@ metadata:
 #### System of Systems models
 - Identify the relevant fmdtools classes:
 	- Agents, the System, and Environmental Behaviors would be `Function` classes 
-	- The data structure representing the shared environment would inherit from the `fmdtools.define.environment` class with internal `GeometryArchitecture` and `Coords` classes (if needed)
+	- The data structure representing the shared environment would inherit from the `fmdtools.define.special.environment` class with internal `GeometryArchitecture` and `Coords` classes (if needed)
 	- Communications would be `CommsFlow` classes while Perceptions would be `MultiFlow` classes and standard shared variables would be `Flow` classes
 
 - Some of the relevant examples of system-of-systems models are in:
