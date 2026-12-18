@@ -25,6 +25,7 @@ from fmdtools_examples.planetary_observation.model_classifier import (
     ClassifyingSatellite,
 )
 from fmdtools_examples.planetary_observation.script_classification import (
+    CLASSIFICATION_METRICS,
     compare_image_noise,
     run_classification_analysis,
     run_classification_trials,
@@ -188,6 +189,72 @@ class TestClassificationTrials(unittest.TestCase):
             trials.paired_counts("unclassified").loc[(0, outage), "change"], 4
         )
         self.assertEqual(trials.paired_counts().loc[(0, outage), "change"], 0)
+
+    def test_sampling_error_combines_injection_times_within_each_seed(self):
+        # With no sensor noise these seeds obscure both targets or neither.
+        trials = run_classification_trials(
+            (1, 2), params={"obscuration_prob": 0.5, "noise_std": 0.0, "bias": 0.0}
+        )
+        table = trials.fmea_with_uncertainty()
+        # Camera failure costs 2 in both obscured scenarios and 2 or 0 in
+        # clear ones. Weighted totals are .02 and .005. Paired changes are
+        # 0 and .005. For two observations the SEM is half their distance.
+        camera = table.loc[("capture", "failed")]
+        self.assertAlmostEqual(camera.expected_missed_targets, 0.0125)
+        self.assertAlmostEqual(camera.expected_missed_targets_se, 0.0075)
+        self.assertAlmostEqual(camera.expected_delta_missed_targets, 0.0025)
+        self.assertAlmostEqual(camera.expected_delta_missed_targets_se, 0.0025)
+        link = table.loc[("downlink", "failed")]
+        self.assertAlmostEqual(link.expected_missed_targets_se, 0.01)
+        self.assertEqual(link.expected_delta_missed_targets, 0.0)
+        self.assertEqual(link.expected_delta_missed_targets_se, 0.0)
+
+    def test_fmea_errors_match_independent_rate_sums(self):
+        trials = run_classification_trials(
+            (8, 0, 1),
+            times=(3, 1, 5),
+            time_weights=(0.6, 0.4, 0.0),
+            params={"noise_std": 0.3},
+        )
+        for metric in CLASSIFICATION_METRICS:
+            table = trials.fmea_with_uncertainty(metric)
+            for group, row in table.iterrows():
+                scenarios = [
+                    sc
+                    for sc in trials.sample.scenarios()
+                    if (sc.obj, sc.fault) == group
+                ]
+                raw, changes = [], []
+                for result in trials.results.values():
+                    suffix = ".tend.classify." + metric
+                    baseline = result["nominal" + suffix]
+                    raw.append(
+                        sum(sc.rate * result[sc.name + suffix] for sc in scenarios)
+                    )
+                    changes.append(
+                        sum(
+                            sc.rate * (result[sc.name + suffix] - baseline)
+                            for sc in scenarios
+                        )
+                    )
+                for prefix, values in (
+                    ("expected_", raw),
+                    ("expected_delta_", changes),
+                ):
+                    self.assertAlmostEqual(row[prefix + metric], np.mean(values))
+                    self.assertAlmostEqual(
+                        row[prefix + metric + "_se"],
+                        np.std(values, ddof=1) / np.sqrt(len(values)),
+                    )
+        self.assertNotIn("expected_missed_targets_se", trials.fmea)
+
+    def test_sampling_error_requires_multiple_seeds(self):
+        one = run_classification_trials((0,)).fmea_with_uncertainty()
+        self.assertTrue(one.filter(regex="_se$").isna().all().all())
+        repeat = run_classification_trials(
+            (0, 1), stochastic=False
+        ).fmea_with_uncertainty()
+        self.assertTrue((repeat.filter(regex="_se$") == 0.0).all().all())
 
     def test_invalid_trials_fail_before_simulation(self):
         with patch.object(propagate, "fault_sample") as simulate:

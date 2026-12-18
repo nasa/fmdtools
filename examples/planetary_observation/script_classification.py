@@ -111,6 +111,34 @@ class ClassificationAnalysis:
             rows, columns=["seed", "scenario", "nominal", "faulty", "change"]
         ).set_index(["seed", "scenario"])
 
+    def fmea_with_uncertainty(self, metric="missed_targets"):
+        """Add Monte Carlo standard errors and paired changes to a metric's FMEA.
+
+        Each seed contributes one rate-weighted count per fault, summing
+        across injection times before estimating sampling variability. The
+        paired change subtracts the same seed's no-fault count at each time.
+        These are contributions per simulated pass under the assumed rates.
+        The standard errors measure variation across independent seeds only.
+        With a single seed they are undefined (NaN).
+        """
+        pairs = self.paired_counts(metric)
+        expected = "expected_" + metric
+        delta = "expected_delta_" + metric
+        table = self.fmea.as_table(sort=False)[
+            ["sum_scenario_rate", "average_" + metric, expected]
+        ].copy()
+        rates = self.sample.get_scen_values("rate")
+        for group, names in self.sample.get_scen_groups("obj", "fault").items():
+            # A scenario rate already includes the injection-time weight.
+            rows = pairs.loc[pairs.index.isin(names, level="scenario")]
+            weights = [rates[name] for name in rows.index.get_level_values("scenario")]
+            weighted = rows[["faulty", "change"]].mul(weights, axis=0)
+            per_seed = weighted.groupby(level="seed").sum()
+            table.loc[group, expected + "_se"] = per_seed["faulty"].sem()
+            table.loc[group, delta] = per_seed["change"].mean()
+            table.loc[group, delta + "_se"] = per_seed["change"].sem()
+        return table.sort_index()
+
 
 def run_classification_trials(
     seeds,
