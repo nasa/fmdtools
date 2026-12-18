@@ -145,6 +145,50 @@ class TestClassificationTrials(unittest.TestCase):
             with self.subTest(levels=levels), self.assertRaises(ValueError):
                 compare_image_noise((0,), levels)
 
+    def test_pairing_uses_the_same_pass_for_each_fault(self):
+        trials = run_classification_trials((0, 1, 31), params={"noise_std": 0.25})
+        pairs = trials.paired_counts()
+        self.assertEqual(len(pairs), 3 * 8)
+        self.assertGreater(pairs["nominal"].nunique(), 1)
+        for (seed, name), row in pairs.iterrows():
+            run = trials.results[f"seed_{seed}"]
+            self.assertEqual(row.nominal, run["nominal.tend.classify.missed_targets"])
+            self.assertEqual(row.faulty, run[name + ".tend.classify.missed_targets"])
+            self.assertEqual(row.change, row.faulty - row.nominal)
+        for scenario in trials.sample.scenarios():
+            if scenario.obj == "downlink":
+                self.assertTrue(
+                    (pairs.xs(scenario.name, level="scenario").change == 0).all()
+                )
+        with self.assertRaises(ValueError):
+            trials.paired_counts("unknown")
+
+    def test_unavailable_images_are_not_counted_twice(self):
+        trials = run_classification_trials((0, 1), params={"obscuration_prob": 1.0})
+        pairs = trials.paired_counts()
+        self.assertTrue((pairs.nominal == 2).all())
+        self.assertTrue((pairs.change == 0).all())
+        self.assertTrue((trials.paired_counts("unclassified").nominal == 4).all())
+
+    def test_signed_change_retains_errors_prevented_by_an_outage(self):
+        with patch(
+            "fmdtools_examples.planetary_observation.model_classifier.predict_digit",
+            return_value=1,
+        ):
+            trials = run_classification_trials((0,), stochastic=False)
+        outage = next(
+            s.name
+            for s in trials.sample.scenarios()
+            if s.obj == "process" and s.time == 1
+        )
+        self.assertEqual(
+            trials.paired_counts("classification_errors").loc[(0, outage), "change"], -4
+        )
+        self.assertEqual(
+            trials.paired_counts("unclassified").loc[(0, outage), "change"], 4
+        )
+        self.assertEqual(trials.paired_counts().loc[(0, outage), "change"], 0)
+
     def test_invalid_trials_fail_before_simulation(self):
         with patch.object(propagate, "fault_sample") as simulate:
             for seeds in ((), (-1,), (1, 1), (True,), (1.5,), ("2",)):

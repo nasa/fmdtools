@@ -89,6 +89,28 @@ class ClassificationAnalysis:
     mean_result: Result
     fmea: FMEA
 
+    def paired_counts(self, metric="missed_targets"):
+        """Compare each fault to its own no-fault pass before applying rates.
+
+        Each row contains counts, indexed by disturbance seed and scenario.
+        A negative change means the fault reduced this count. For example, a
+        failed processor makes no incorrect predictions because it makes no
+        predictions at all. Check unclassified observations alongside errors.
+        """
+        if metric not in CLASSIFICATION_METRICS:
+            raise ValueError(f"Unknown classification metric: {metric}")
+        suffix = f".tend.classify.{metric}"
+        rows = []
+        for seed in self.seeds:
+            result = self.results[f"seed_{seed}"]
+            baseline = result["nominal" + suffix]
+            for name in self.sample.scen_names():
+                count = result[name + suffix]
+                rows.append((seed, name, baseline, count, count - baseline))
+        return pd.DataFrame(
+            rows, columns=["seed", "scenario", "nominal", "faulty", "change"]
+        ).set_index(["seed", "scenario"])
+
 
 def run_classification_trials(
     seeds,
