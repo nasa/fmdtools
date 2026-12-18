@@ -25,6 +25,7 @@ from fmdtools_examples.planetary_observation.model_classifier import (
     ClassifyingSatellite,
 )
 from fmdtools_examples.planetary_observation.script_classification import (
+    compare_image_noise,
     run_classification_analysis,
     run_classification_trials,
 )
@@ -104,6 +105,45 @@ class TestClassificationTrials(unittest.TestCase):
             self.assertEqual(first.results[f"seed_{seed}"], result)
             self.assertEqual(first.histories[f"seed_{seed}"], history)
             self.assertEqual(sample.scen_names(), first.sample.scen_names())
+
+    def test_noise_sweep_pairs_images_and_isolates_bias(self):
+        table = compare_image_noise(iter((0, 31)), iter((0.0, 0.25)), bias=0.4)
+        self.assertTrue(table.index.is_unique)
+        self.assertEqual(len(table), 8)
+        self.assertTrue((table["target_opportunities"] == 2).all())
+        for seed in (0, 31):
+            self.assertEqual(table.loc[(0.0, seed, False), "missed_targets"], 0)
+            self.assertEqual(table.loc[(0.0, seed, True), "missed_targets"], 2)
+            result, _, sample, _ = run_classification_analysis(
+                seed=seed,
+                stochastic=True,
+                params=dict(
+                    noise_std=0.25,
+                    bias=0.4,
+                    obscuration_prob=0.0,
+                    contact_loss_prob=0.0,
+                ),
+            )
+            early = next(
+                s.name
+                for s in sample.scenarios()
+                if s.fault == "biased" and s.time == 1
+            )
+            for biased, name in ((False, "nominal"), (True, early)):
+                for field in table:
+                    self.assertEqual(
+                        table.loc[(0.25, seed, biased), field],
+                        result[f"{name}.tend.classify.{field}"],
+                    )
+
+    def test_zero_bias_preserves_every_noisy_decision_count(self):
+        table = compare_image_noise((1, 5, 8), (0.3,), bias=0.0)
+        self.assertTrue(
+            table.xs(True, level="biased").equals(table.xs(False, level="biased"))
+        )
+        for levels in ((), (0, 0), (-0.1,), (float("nan"),), (float("inf"),), (True,)):
+            with self.subTest(levels=levels), self.assertRaises(ValueError):
+                compare_image_noise((0,), levels)
 
     def test_invalid_trials_fail_before_simulation(self):
         with patch.object(propagate, "fault_sample") as simulate:

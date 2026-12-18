@@ -17,7 +17,9 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 """
 
+import math
 from dataclasses import dataclass
+from numbers import Real
 
 from fmdtools_examples.planetary_observation.model_classifier import (
     ClassifyingSatellite,
@@ -31,6 +33,8 @@ from fmdtools.analyze.result import Result
 from fmdtools.analyze.tabulate import FMEA
 from fmdtools.sim import propagate
 from fmdtools.sim.sample import FaultSample
+
+import pandas as pd
 
 CLASSIFICATION_METRICS = [
     "missed_targets",
@@ -138,6 +142,58 @@ def run_classification_trials(
         round_value=False,
     )
     return ClassificationAnalysis(seeds, sample, results, histories, mean_result, table)
+
+
+def compare_image_noise(seeds, noise_levels=(0.0, 0.1, 0.25), *, bias=0.4):
+    """Compare detection with and without a persistent brightness bias.
+
+    Each pass uses the same four images. Gaussian noise shifts all pixels in
+    one image together. The bias starts at minute 1 and the camera clips the
+    resulting values to [0, 1]. Disable obscuration and contact loss to
+    isolate changes in the classifier. Each row reports counts for one pass,
+    without fault-rate weighting.
+    """
+    seeds = validate_seeds(seeds)
+    levels = tuple(noise_levels)
+    if (
+        not levels
+        or any(
+            isinstance(level, bool)
+            or not isinstance(level, Real)
+            or not math.isfinite(level)
+            or level < 0
+            for level in levels
+        )
+        or len(set(levels)) != len(levels)
+    ):
+        raise ValueError("Provide distinct finite nonnegative noise levels")
+    rows = []
+    for level in levels:
+        params = dict(
+            noise_std=level, bias=bias, obscuration_prob=0.0, contact_loss_prob=0.0
+        )
+        for seed in seeds:
+            model = ClassifyingSatellite(
+                p=params, r={"seed": seed}, sp={"run_stochastic": True}
+            )
+            result, _ = propagate.one_fault(model, "capture", "biased", time=1)
+            for biased, run in (
+                (False, result.get("nominal")),
+                (True, result.get_faulty()),
+            ):
+                counts = run.get("tend.classify")
+                rows.append(
+                    dict(
+                        noise_std=level,
+                        seed=seed,
+                        biased=biased,
+                        target_opportunities=counts["target_opportunities"],
+                        missed_targets=counts["missed_targets"],
+                        false_positives=counts["false_positives"],
+                        classification_errors=counts["classification_errors"],
+                    )
+                )
+    return pd.DataFrame(rows).set_index(["noise_std", "seed", "biased"])
 
 
 if __name__ == "__main__":
