@@ -105,6 +105,9 @@ fast_notebooks = ["examples/human_hazard_mitigation/tutorial_actionarchitecture.
                   "examples/navigating_rover/tutorial_model_structure_visualization.ipynb",
                   "examples/navigating_rover/tutorial_FaultSample.ipynb",
                   "examples/navigating_rover/demo_rover_model.ipynb",
+                  "examples/planetary_observation/example.ipynb",
+                  "examples/planetary_observation/demo_risk_analysis.ipynb",
+                  "examples/planetary_observation/demo_satellite.ipynb",
                   "examples/cooling_tank/demo_tank_model.ipynb",
                   "examples/airport_taxiway/paper_jcise_dsa.ipynb"
                   ]
