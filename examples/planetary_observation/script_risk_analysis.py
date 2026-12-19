@@ -61,6 +61,21 @@ class RiskAnalysis:
     fmea: FMEA
 
 
+def validate_seeds(seeds):
+    """Return distinct nonnegative simulation seeds as Python integers."""
+    seeds = tuple(seeds)
+    if (
+        not seeds
+        or any(
+            isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0
+            for seed in seeds
+        )
+        or len(set(seeds)) != len(seeds)
+    ):
+        raise ValueError("Provide distinct nonnegative integer seeds")
+    return tuple(int(seed) for seed in seeds)
+
+
 def make_fault_sample(model, times=(1, 3), time_weights=(0.25, 0.75)):
     """Sample declared single faults; time_weights are conditional on each fault.
 
@@ -132,23 +147,13 @@ def run_risk_analysis(
         extra weights. Fault contributions do not include no-fault background
         losses or unmodelled multiple faults and are not total mission risk.
     """
-    seeds = tuple(seeds)
-    if (
-        not seeds
-        or any(
-            isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0
-            for seed in seeds
-        )
-        or len(set(seeds)) != len(seeds)
-    ):
-        raise ValueError("Provide distinct nonnegative integer seeds")
+    seeds = validate_seeds(seeds)
     if (
         isinstance(required_packets, bool)
         or not isinstance(required_packets, Integral)
         or required_packets < 0
     ):
         raise ValueError("required_packets must be a nonnegative integer")
-    seeds = tuple(int(seed) for seed in seeds)
     required_packets = int(required_packets)
     times, time_weights = tuple(times), tuple(time_weights)
     template = DisturbedObservationSatellite(
