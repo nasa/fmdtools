@@ -32,7 +32,7 @@ From the repository root, install the example dependencies and start Jupyter::
 
 Select the same Python environment as the kernel and run the cells in order.
 No additional downloads are needed. The final cells of the walkthrough can
-save all five figures and seven tables to a new directory.
+save all six figures and nine tables to a new directory.
 
 To run the walkthrough without a browser, save a separate copy::
 
