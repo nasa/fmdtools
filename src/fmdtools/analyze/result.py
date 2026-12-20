@@ -43,7 +43,7 @@ specific language governing permissions and limitations under the License.
 from fmdtools.define.base import t_key, nest_dict, is_numeric, is_bool, is_iter
 from fmdtools.define.base import round_float
 from fmdtools.analyze.common import to_include_keys, create_indiv_filename
-from fmdtools.analyze.common import calc_metric, calc_metric_ci, join_key
+from fmdtools.analyze.common import calc_metric, calc_metric_ci, join_key, _scale_rates
 from fmdtools.analyze.common import get_sub_include, unpack_plot_values
 from fmdtools.analyze.common import multiplot_legend_title, multiplot_helper
 from fmdtools.analyze.common import set_empty_multiplots
@@ -848,7 +848,8 @@ class Result(UserDict):
         Parameters
         ----------
         app : SampleApproach, optional
-            Approach to use for weights (via rates). The default is [].
+            Approach to use for weights (via rates). Rates must be finite and
+            nonnegative with a positive total. The default is [].
         with_nominal : bool, optional
             Whether to include the scenario named exactly 'nominal' in the
             expectation. Other names containing 'nominal' remain included.
@@ -879,7 +880,8 @@ class Result(UserDict):
             scenario_rates = {scen.name: scen.rate for scen in app.scenarios()}
             if with_nominal:
                 scenario_rates['nominal'] = 1
-            weights = [scenario_rates[name] for name in newhists]
+            # np.average multiplies before dividing by the total weight.
+            weights = _scale_rates([scenario_rates[name] for name in newhists])
         else:
             weights = [1 for k in newhists]
 

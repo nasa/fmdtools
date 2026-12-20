@@ -89,6 +89,20 @@ class TestResultExpected(unittest.TestCase):
                             )
                         self.assertEqual(list(result), original_keys)
 
+    def test_extreme_scenario_rates_preserve_normalized_results_and_histories(self):
+        sample = OrderedSample()
+        sample.sampled = tuple(Scenario(name=name, rate=1e308) for name in ("a", "b"))
+        for cls in (Result, History):
+            result, scale = result_with_order(cls, ("b", "a", "nominal"))
+            with self.subTest(cls=cls), np.errstate(over="raise", invalid="raise"):
+                np.testing.assert_allclose(
+                    result.get_expected(sample, round_value=False).metric, 55 * scale
+                )
+                diff = result.get_expected(
+                    sample, difference_from_nominal=True, round_value=False
+                )
+                np.testing.assert_allclose(diff.metric, -53 * scale)
+
     def test_reversed_sample_order_keeps_named_rates(self):
         for result_type in (Result, History):
             for with_nominal in (False, True):
