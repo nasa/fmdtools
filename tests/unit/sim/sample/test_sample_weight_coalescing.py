@@ -22,10 +22,12 @@ import unittest
 import numpy as np
 
 from fmdtools.sim.sample import (
+    FaultSample,
     _combine_sample_weights,
     sample_times_even,
     sample_times_quad,
 )
+from fmdtools_tests.common import make_domain
 
 
 class TestSampleWeightCoalescing(unittest.TestCase):
@@ -72,6 +74,80 @@ class TestSampleWeightCoalescing(unittest.TestCase):
         # Indexing must not silently drop a sample when a weight is missing.
         with self.assertRaises(IndexError):
             sample_times_quad([0, 1], [-1, 1], [1.0])
+
+    def test_quadrature_matches_uniform_sampling_at_extreme_scales(self):
+        support = [0.0, 0.5, 1.0, 1.5, 2.0]
+        expected = sample_times_even(support, 2, dt=0.5)
+        for weights in (
+            np.array([125, 125], dtype=np.int8),
+            np.array([2**63, 2**63], dtype=np.uint64),
+            np.array([1e308, 1e308]),
+            np.array([1e-310, 1e-310]),
+        ):
+            with self.subTest(weights=weights), np.errstate(all="raise"):
+                weights.setflags(write=False)
+                before = weights.copy()
+                actual = sample_times_quad(support, [-0.5, 0.5], weights)
+                np.testing.assert_array_equal(actual, expected)
+                np.testing.assert_array_equal(weights, before)
+
+    def test_quadrature_requires_one_valid_weight_per_node(self):
+        for weights in (
+            [1, 2, 3],
+            [0, 0],
+            [1, -0.5],
+            [1, np.nan],
+            [1, np.inf],
+            [[1], [1]],
+        ):
+            with self.subTest(weights=weights), self.assertRaises(ValueError):
+                sample_times_quad([0, 1], [-1, 1], weights)
+        self.assertEqual(sample_times_quad([0, 1], [-1, 1], [0, 2]), ([0, 1], [0, 1]))
+
+    def test_equal_weight_rules_preserve_single_and_joint_phase_rates(self):
+        domain = make_domain(0.5)
+        # Early exposure is 1 s, late exposure is 1.5 s. Multiply each
+        # phase's rates before splitting joint mass over its sample times.
+        expected = {
+            1: [0.025, 0.025, 0.09, 0.09, 0.075, 0.075, 0.075, 0.06, 0.06, 0.06],
+            2: [0.0045, 0.0045, 0.0135, 0.0135, 0.0135],
+        }
+        for method in ("all", "even", "quad"):
+            options = {}
+            if method == "even":
+                options = {"args": (3,)}
+            elif method == "quad":
+                options = {
+                    "phase_args": {
+                        "early": ([-1, 1], np.array([120, 120], dtype=np.int8)),
+                        "late": ([-1, 0, 1], [1e308] * 3),
+                    }
+                }
+            for joint, rates in expected.items():
+                with self.subTest(method=method, joint=joint):
+                    sample = FaultSample(domain)
+                    sample.add_fault_phases(
+                        "early", "late", method=method, n_joint=joint, **options
+                    )
+                    np.testing.assert_allclose(
+                        [s.rate for s in sample.scenarios()], rates
+                    )
+                    self.assertEqual(len(sample.named_scenarios()), len(rates))
+
+    def test_bad_quadrature_in_later_phase_preserves_prior_sample(self):
+        sample = FaultSample(make_domain(0.5))
+        sample.add_fault_times([2.0])
+        before = sample.scenarios()
+        with self.assertRaises(ValueError):
+            sample.add_fault_phases(
+                "early",
+                "late",
+                method="all",
+                phase_methods={"late": "quad"},
+                phase_args={"late": ([-1, 1], [1, 1, 1])},
+            )
+        self.assertEqual(sample.scenarios(), before)
+        self.assertEqual(sample.get_times(), [2.0])
 
     def test_precision_scalar_types_and_distinct_times_are_preserved(self):
         for dtype in (float, np.float32, np.float64):
