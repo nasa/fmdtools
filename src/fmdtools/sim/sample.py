@@ -1092,12 +1092,12 @@ class FaultSample(BaseSample):
 
         Parameters
         ----------
-        times : list
-            List of times.
+        times : iterable
+            Fault injection times.
         weights : list, optional
-            Weight factors corresponding to the times. Lists, tuples and arrays
-            are supported, including explicit zero weights. An empty sequence
-            or None selects implicit phase weights. The default is [].
+            Provide one weight per time as a list, tuple or array. Explicit
+            zeros are retained. An empty sequence or None selects implicit
+            phase weights. The default is [].
         n_joint : int
             Number of joint fault modes.
         **joint_kwargs : kwargs
@@ -1131,7 +1131,12 @@ class FaultSample(BaseSample):
          FaultSample of scenarios: 
           - affect_dof_ca_comps_rf_propwarp__affect_dof_ca_comps_lf_propwarp__affect_dof_ca_comps_rr_propwarp_t5
         """
+        # Every fault combination must use the same times, even for iterators.
+        times = tuple(times)
         has_weights = weights is not None and len(weights) > 0
+        if has_weights and len(weights) != len(times):
+            raise ValueError("Expected one weight per fault time, got "
+                             f"{len(weights)} weights for {len(times)} times.")
         jointfaults = itertools.combinations(self.faultdomain.faults, n_joint)
         for faulttups in jointfaults:
             for i, time in enumerate(times):
