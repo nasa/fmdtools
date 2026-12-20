@@ -39,6 +39,8 @@ import itertools
 import inspect
 import copy
 from collections.abc import Mapping
+from math import isfinite
+from numbers import Real
 
 
 def pass_var(*x):
@@ -918,6 +920,18 @@ class BaseSample():
         return [s.name for s in self.scenarios()]
 
 
+def _check_fault_weight(weight):
+    """Reject invalid rate factors before recording a scenario or its time."""
+    if (isinstance(weight, Real) and not isinstance(weight, (bool, np.timedelta64))
+            and weight >= 0):
+        try:
+            if isfinite(weight):
+                return
+        except OverflowError:
+            pass
+    raise ValueError("A fault weight must be a finite nonnegative number.")
+
+
 class FaultSample(BaseSample):
     """
     Defines a sample of a given faultdomain.
@@ -1026,6 +1040,7 @@ class FaultSample(BaseSample):
         >>> fs2.scenarios()
         [SingleFaultScenario(sequence={5.0: Injection(faults={'ex_fxn': {'low': {'prob': np.float64(1.0), 'cost': np.float64(0.0), 'phases': (), 'disturbances': (('s.x', 15.0),), 'units': np.str_('sim')}}}, disturbances={})}, times=(5,), obj='ex_fxn', fault='low', rate=np.float64(1.0), name='ex_fxn_low_15_t5', time=5, phase='na')]
         """
+        _check_fault_weight(weight)
         self._times.add(time)
         if len(faulttup) > 2:
             kwargs = {**self.faultdomain.faults[faulttup].asdict(), **kwargs}
@@ -1078,6 +1093,7 @@ class FaultSample(BaseSample):
         >>> fs.scenarios()[0].rate == fs.scenarios()[1].rate*fs.scenarios()[2].rate
         np.True_
         """
+        _check_fault_weight(weight)
         self._times.add(time)
         scen = JointFaultScenario.from_faults(faulttups, time, mdl=self.faultdomain.mdl,
                                               weight=weight, baserate=baserate,
@@ -1095,9 +1111,9 @@ class FaultSample(BaseSample):
         times : iterable
             Fault injection times.
         weights : list, optional
-            Provide one weight per time as a list, tuple or array. Explicit
-            zeros are retained. An empty sequence or None selects implicit
-            phase weights. The default is [].
+            Provide one finite, nonnegative weight per time as a list, tuple
+            or array. Weights are used as given, including zeros. An empty
+            sequence or None selects implicit phase weights. The default is [].
         n_joint : int
             Number of joint fault modes.
         **joint_kwargs : kwargs
@@ -1133,10 +1149,21 @@ class FaultSample(BaseSample):
         """
         # Every fault combination must use the same times, even for iterators.
         times = tuple(times)
-        has_weights = weights is not None and len(weights) > 0
+        if isinstance(weights, (Mapping, set, frozenset, str, bytes)):
+            raise ValueError("Provide an ordered sequence of fault weights.")
+        if weights is not None:
+            try:
+                weights = tuple(weights)
+            except TypeError as exc:
+                raise ValueError("Provide a sequence of fault weights.") from exc
+        has_weights = bool(weights)
         if has_weights and len(weights) != len(times):
             raise ValueError("Expected one weight per fault time, got "
                              f"{len(weights)} weights for {len(times)} times.")
+        if has_weights:
+            # Validate the entire batch before adding the first scenario.
+            for weight in weights:
+                _check_fault_weight(weight)
         jointfaults = itertools.combinations(self.faultdomain.faults, n_joint)
         for faulttups in jointfaults:
             for i, time in enumerate(times):

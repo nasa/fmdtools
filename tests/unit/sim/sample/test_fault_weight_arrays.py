@@ -98,6 +98,63 @@ class TestFaultWeightArrays(unittest.TestCase):
                     self.assertTrue(sample.scenarios())
                     self.assertTrue(all(s.rate == 0 for s in sample.scenarios()))
 
+    def test_invalid_weights_are_rejected_before_adding_any_times(self):
+        domain = make_domain(0.5)
+        for invalid in (
+            -0.1,
+            np.nan,
+            np.inf,
+            -np.inf,
+            True,
+            "1",
+            1j,
+            [0.5],
+            np.timedelta64(1, "s"),
+            10**400,
+        ):
+            for joint in (1, 2):
+                with self.subTest(invalid=invalid, joint=joint):
+                    sample = FaultSample(domain)
+                    sample.add_fault_times([0.5])
+                    before = sample.scenarios()
+                    with self.assertRaisesRegex(ValueError, "weight"):
+                        sample.add_fault_times(
+                            [1.0, 1.5], [0.5, invalid], n_joint=joint
+                        )
+                    self.assertEqual(sample.scenarios(), before)
+                    self.assertEqual(sample.get_times(), [0.5])
+
+    def test_fault_weights_require_an_ordered_sequence(self):
+        sample = FaultSample(make_domain(0.5))
+        # A mapping would otherwise supply its keys as weights.
+        for weights in (0.0, np.array(0.5), {0: 0.5}, {0.5}, b"1"):
+            with (
+                self.subTest(weights=weights),
+                self.assertRaisesRegex(ValueError, "weight"),
+            ):
+                sample.add_fault_times([1.0], weights)
+        self.assertEqual(sample.get_times(), [])
+
+    def test_direct_faults_reject_invalid_weights_without_registering_times(self):
+        sample = FaultSample(make_domain(0.5))
+        faults = tuple(sample.faultdomain.faults)
+        with self.assertRaisesRegex(ValueError, "weight"):
+            sample.add_single_fault_scenario(faults[0], 1.0, weight=np.nan)
+        with self.assertRaisesRegex(ValueError, "weight"):
+            sample.add_joint_fault_scenario(faults, 1.5, weight=-0.1)
+        self.assertEqual(sample.get_times(), [])
+        self.assertEqual(sample.scenarios(), [])
+
+    def test_explicit_weights_are_not_renormalized_across_phases(self):
+        sample = FaultSample(make_domain(0.5))
+        weights = np.array([1.0, 0.0, 1.0])
+        weights.setflags(write=False)
+        sample.add_fault_times([0.5, 1.0, 1.5], weights)
+        # The first fault has rate 0.2/s, with 1 s and 1.5 s of exposure.
+        rates = [s.rate for s in sample.scenarios() if s.fault == "first"]
+        np.testing.assert_allclose(rates, [0.2 * 0.25, 0.0, 0.2 * 1.5 * 0.75])
+        np.testing.assert_array_equal(weights, [1.0, 0.0, 1.0])
+
     def test_empty_arrays_and_none_retain_implicit_weights(self):
         domain = make_domain(0.5)
         for weights in ([], (), np.array([]), None):
