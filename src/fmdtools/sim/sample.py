@@ -31,7 +31,7 @@ from fmdtools.define.container.parameter import Parameter, ExampleParameter
 from fmdtools.define.architecture.function import ExFxnArch
 from fmdtools.sim.scenario import SingleFaultScenario, JointFaultScenario
 from fmdtools.sim.scenario import ParameterScenario
-from fmdtools.analyze.common import calc_metric
+from fmdtools.analyze.common import calc_metric, _scale_rates
 from fmdtools.analyze.phases import PhaseMap, join_phasemaps
 
 import numpy as np
@@ -432,8 +432,9 @@ def sample_times_quad(times, nodes, weights):
         Times to sample.
     nodes : nodes
         quadrature nodes (ranging between -1 and 1)
-    weights : weights
-        corresponding quadrature weights
+    weights : sequence
+        One finite, nonnegative weight per node. A nonempty rule must
+        have a positive total. Weights are normalized before combining nodes.
 
     Returns
     -------
@@ -449,12 +450,23 @@ def sample_times_quad(times, nodes, weights):
     """
     quantiles = np.array(nodes)/2 + 0.5
     if len(quantiles) > len(times):
-        raise Exception("Nodes length " + str(len(nodes))
-                        + " longer than times " + str(len(times)))
-    else:
-        exac_times = [np.quantile(times, q) for q in quantiles]
-        sampletimes = [times[np.argmin(np.abs(np.array(times)-t))] for t in exac_times]
-        weights = np.array(weights)/sum(weights)
+        raise ValueError("Nodes length " + str(len(nodes))
+                         + " longer than times " + str(len(times)))
+    weights = np.asarray(weights)
+    if weights.ndim != 1:
+        raise ValueError("Quadrature weights must be one-dimensional.")
+    if len(weights) < len(nodes):
+        # Preserve the exception type for a missing weight.
+        raise IndexError("Missing quadrature weight for a node.")
+    if len(weights) > len(nodes):
+        raise ValueError("Expected one quadrature weight per node.")
+    if not len(nodes):
+        return [], []
+
+    weights = _scale_rates(weights)
+    weights = weights / weights.sum()
+    exac_times = [np.quantile(times, q) for q in quantiles]
+    sampletimes = [times[np.argmin(np.abs(np.array(times)-t))] for t in exac_times]
     return _combine_sample_weights(sampletimes, weights)
 
 
@@ -1198,6 +1210,8 @@ class FaultSample(BaseSample):
             tstep = self.faultdomain.mdl.sp.dt
             phasetimes = {'phase': gen_timerange(interval[0], interval[-1], tstep)}
 
+        # Check all phase rules before recording any scenarios.
+        batches = []
         for phase, times in phasetimes.items():
             loc_method = phase_methods.get(phase, method)
             loc_args = phase_args.get(phase, args)
@@ -1211,6 +1225,9 @@ class FaultSample(BaseSample):
                 weights = [1/len(sampletimes) for i in sampletimes]
             else:
                 raise Exception("Invalid method: "+loc_method)
+            batches.append((sampletimes, weights))
+
+        for sampletimes, weights in batches:
             self.add_fault_times(sampletimes, weights, n_joint=n_joint, **joint_kwargs)
 
 

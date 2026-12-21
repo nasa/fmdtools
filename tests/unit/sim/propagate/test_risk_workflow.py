@@ -235,6 +235,77 @@ class TestRiskWorkflow(unittest.TestCase):
                 self.assertEqual(model.s.loss, 0.0)
                 self.assertFalse(model.m.any_faults())
 
+    def test_quadrature_preserves_weighted_risk_and_fmea(self):
+        # Nodes map to hours 1 and 3. Each rule gives them 1/4 and 3/4
+        # of the total mass, including when two nodes round to hour 1.
+        rules = (
+            ([-0.5, 0.5], [1.0, 3.0]),
+            ([-0.5, 0.5], np.array([40, 120], dtype=np.int8)),
+            ([-0.5, 0.5], [5e307, 1.5e308]),
+            ([-0.6, -0.5, 0.5], [1.0, 1.0, 6.0]),
+        )
+        for (nodes, weights), staged in itertools.product(rules, (False, True)):
+            with self.subTest(weights=weights, staged=staged):
+                model = WorkflowModel("risk", sp={"end_time": 4.0, "units": "hr"})
+                sample = SampleApproach(model)
+                sample.add_faultdomain(
+                    "faults",
+                    "faults",
+                    ("risk", "slow"),
+                    ("risk", "stop"),
+                    ("risk", "zero"),
+                )
+                sample.add_faultsample(
+                    "phase",
+                    "fault_phases",
+                    "faults",
+                    method="quad",
+                    args=(nodes, weights),
+                )
+                result, history = propagate.fault_sample(
+                    model, sample, staged=staged, showprogress=False
+                )
+                self.assert_workflow(result, history, sample, include_nominal=True)
+
+    def test_full_grid_risk_across_sampling_methods(self):
+        # Time zero initializes the model. Faults at hours 0..4 therefore
+        # affect 4, 4, 3, 2 and 1 steps respectively. Only the first four
+        # stop scenarios reach the hazard threshold.
+        methods = (
+            ("all", ()),
+            ("even", (5,)),
+            ("quad", ([-1.0, -0.5, 0.0, 0.5, 1.0], np.full(5, 100, dtype=np.int8))),
+        )
+        for (method, args), staged in itertools.product(methods, (False, True)):
+            with self.subTest(method=method, staged=staged):
+                model = WorkflowModel("risk", sp={"end_time": 4.0, "units": "hr"})
+                domain = FaultDomain(model)
+                domain.add_faults(("risk", "slow"), ("risk", "stop"))
+                sample = FaultSample(domain)
+                sample.add_fault_phases(method=method, args=args)
+                result, history = propagate.fault_sample(
+                    model, sample, staged=staged, showprogress=False
+                )
+                self.assertEqual(len(sample.scenarios()), 10)
+                np.testing.assert_allclose(
+                    history.get_expected(sample, round_value=False)["s.loss"],
+                    [0.0, 1.2, 3.0, 5.4, 8.4],
+                    rtol=1e-13,
+                )
+                table = FMEA(
+                    result,
+                    sample,
+                    group_by=("fault",),
+                    rates="scenario_rate",
+                    expected_metric="cost",
+                    rate_metric="hazard",
+                    round_value=False,
+                ).as_table(sort=False)
+                self.assertAlmostEqual(table["expected_cost"][("slow",)], 2.24, 13)
+                self.assertAlmostEqual(table["expected_cost"][("stop",)], 2.80, 13)
+                self.assertAlmostEqual(table["expected_cost"].sum(), 5.04, 13)
+                self.assertAlmostEqual(table["rate_hazard"].sum(), 0.16, 13)
+
     def test_reordered_nested_outputs_keep_scenario_alignment(self):
         model, sample = make_workflow()
         result, history = propagate.fault_sample(model, sample, showprogress=False)

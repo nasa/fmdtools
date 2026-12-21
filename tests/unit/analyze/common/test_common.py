@@ -91,6 +91,43 @@ class TestDefaultMetricRates(unittest.TestCase):
         actual = calc_expected(values, axis=0, dtype=bool, round_value=False)
         np.testing.assert_allclose(actual, (values != 0).mean(axis=0))
 
+    def test_implicit_rates_are_already_normalized_over_reduced_axes(self):
+        data = np.array([[0, 4, 8], [2, 0, 6]])
+        for axis in (0, 1, None, (0, 1)):
+            for method in ("expected", "rate"):
+                with self.subTest(axis=axis, method=method):
+                    expected = np.mean(
+                        data if method == "expected" else data != 0, axis=axis
+                    )
+                    actual = calc_metric(
+                        data, method, axis=axis, r_norm=True, round_value=False
+                    )
+                    np.testing.assert_allclose(actual, expected)
+
+    def test_normalized_rates_are_invariant_to_scale(self):
+        for dtype in (np.float32, np.float64):
+            maximum = np.finfo(dtype).max
+            for scale in (maximum, np.finfo(dtype).tiny):
+                with self.subTest(dtype=dtype, scale=scale):
+                    rates = np.array([scale, scale / 2, 0], dtype=dtype)
+                    rates.setflags(write=False)
+                    before = rates.copy()
+                    with np.errstate(over="raise", invalid="raise", divide="raise"):
+                        self.assertAlmostEqual(
+                            calc_expected([3, 9, 12], rates, r_norm=True), 5.0
+                        )
+                        self.assertAlmostEqual(
+                            calc_rate([0, 1, 1], rates, r_norm=True, round_value=False),
+                            1 / 3,
+                        )
+                    np.testing.assert_array_equal(rates, before)
+
+    def test_undefined_normalization_does_not_produce_a_risk_estimate(self):
+        for rates in ([0, 0], [np.nan, 1], [1, np.inf], [2, -1]):
+            with self.subTest(rates=rates), self.assertRaises(ValueError):
+                calc_expected([4, 8], rates, r_norm=True)
+        self.assertEqual(calc_expected([4, 8], [0, 0]), 0.0)
+
     def test_scalar_flattened_and_invalid_axis_controls_are_preserved(self):
         for axis in (None, 0, -1, ()):
             with self.subTest(axis=axis):

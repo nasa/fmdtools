@@ -248,12 +248,28 @@ def load_folder(folder, filetype):
             and os.path.isfile(os.path.join(folder, file))]
 
 
+def _scale_rates(rates):
+    """Scale relative rates before summation or averaging to avoid overflow."""
+    rates = np.asarray(rates)
+    if rates.dtype.kind not in 'biuf' or not np.all(np.isfinite(rates)):
+        raise ValueError("Rates must be finite real numbers for normalization.")
+    if np.any(rates < 0) or not np.any(rates > 0):
+        raise ValueError("Normalization needs nonnegative rates with a positive total.")
+    # Keep higher precision when available and avoid narrow floating reductions.
+    rates = rates.astype(np.result_type(rates.dtype, np.float64), copy=False)
+    # A power of two preserves the significands. Arbitrary rescaling can
+    # perturb ties in bootstrap statistics even for ordinary rates.
+    _, exponent = np.frexp(rates.max())
+    return np.ldexp(rates, -exponent)
+
+
 def metric_preamble(data, dtype=None, rates=None, r_dtype=None, r_norm=False):
     """Process data for weighted metrics used by calc_metric and calc_metric_ci.
 
     Integer and boolean rate factors are promoted to float64 before normalization
     or multiplication, avoiding fixed-width overflow in risk calculations.
-    Unweighted data and floating/object rate arithmetic are unchanged.
+    Explicit normalization requires finite, nonnegative rates with positive
+    total mass. Unnormalized rates retain their original scale.
     """
     vals = np.array(data, dtype=dtype)
     if rates is not None:
@@ -262,6 +278,7 @@ def metric_preamble(data, dtype=None, rates=None, r_dtype=None, r_norm=False):
             # Weight in floating arithmetic before summing or multiplying counts.
             rates = rates.astype(np.float64)
         if r_norm:
+            rates = _scale_rates(rates)
             rates = rates/np.sum(rates)
         if np.size(rates) > 1 and np.size(vals) > 1:
             vals = np.multiply(rates.T, vals.T).T
@@ -295,7 +312,8 @@ def calc_metric(data, method=np.average, args=(), axis=None, dtype=None,
     r_dtype : type, optional
         Datatype to preprocess the rates over. The default is None.
     r_norm : bool, optional
-        Whether to normalize rates. The default is False.
+        Normalize explicit rates to unit mass. Implicit rates are already
+        normalized over the reduction axes. The default is False.
     round_value : bool, optional
         Whether to round the final value, including named metrics.
         Applied once after evaluation. Default is True.
@@ -430,6 +448,7 @@ def calc_rate(data, rates=None, weights=None, **kwargs):
     """
     if rates is None:
         rates = _uniform_rate(data, kwargs.get('axis'))
+        kwargs['r_norm'] = False  # This scalar already includes the sample count.
     kwar = {**kwargs, 'method': np.sum, 'dtype': bool, 'rates': rates}
     return calc_metric(data, **kwar)
 
@@ -479,6 +498,7 @@ def calc_expected(data, rates=None, weights=None, **kwargs):
     """
     if rates is None:
         rates = _uniform_rate(data, kwargs.get('axis'))
+        kwargs['r_norm'] = False  # This scalar already includes the sample count.
     return calc_metric(data, **{**kwargs, 'method': np.sum, 'rates': rates})
 
 
