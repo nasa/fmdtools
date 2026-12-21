@@ -1,14 +1,10 @@
 External Simulation Pump Example
 ================================
 
-This is (another!) model of a pump in fmdtools. The main goal of this
-model is to show how you can call external calculations and simulators
-within the context of an overall simulation.
-
-Generally, the model is of a reservoir filled by a pump that
-operates at a volumetric flow rate of two liters of water per second.
-When operating, it fills the reservoir, which stays at constant volume
-if constant.
+A pump fills a reservoir at 2 litres per second. When the pump stops,
+the volume stays constant. This example shows how to pass the current
+volume and flow rate to an external calculation from an fmdtools
+``Function`` and use the result in the next step.
 
 These are the main parts of the example repo:
 
@@ -19,10 +15,17 @@ These are the main parts of the example repo:
 * ``test_model_main.py`` verifies the result and the simulation lifecycle.
 
 
-Further description of the model is provided in :doc:`Calibrate a reservoir pump with scikit-learn <calibrated_pump>`.
+Follow the steps below for an in-process calculation, or try either
+variation:
 
-The next steps use the model construction to demonstrate the overall process of
-integrating an external simulation with an fmdtools model.
+* :doc:`Run the pump in a separate process <process_pump>`
+* :doc:`Calibrate a reservoir pump with scikit-learn <calibrated_pump>`
+
+.. toctree::
+   :hidden:
+
+   process_pump
+   calibrated_pump
 
 
 Step 1. Create the external calculation
@@ -117,7 +120,7 @@ You can also run the nominal and faulty cases directly:
 
 Run the included tests::
 
-    python -m pytest --noconftest -o addopts= --import-mode=importlib examples/external_simulation/test_model_main.py
+    python -m pytest --noconftest -o addopts= --import-mode=importlib examples/external_simulation
 
 The tests check the numerical result, invalid inputs and outputs, backend
 errors, fault and random inputs, and repeated or staged simulation runs.
