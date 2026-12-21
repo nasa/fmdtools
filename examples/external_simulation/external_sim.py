@@ -43,3 +43,13 @@ class StepResult:
 def reference_step(request: StepRequest) -> StepResult:
     """Return value + rate * dt without changing inputs or retaining state."""
     return StepResult(request.value + request.rate * request.dt)
+
+
+if __name__ == "__main__":
+    # Read one reservoir snapshot, write the new volume, then exit.
+    import json
+    import sys
+    from dataclasses import asdict
+
+    request = StepRequest(**json.load(sys.stdin))
+    json.dump(asdict(reference_step(request)), sys.stdout, allow_nan=False)
