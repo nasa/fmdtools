@@ -15,7 +15,9 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 """
 
-from dataclasses import dataclass
+import json
+import math
+from dataclasses import asdict, dataclass
 
 
 @dataclass(frozen=True)
@@ -45,11 +47,31 @@ def reference_step(request: StepRequest) -> StepResult:
     return StepResult(request.value + request.rate * request.dt)
 
 
-if __name__ == "__main__":
-    # Read one reservoir snapshot, write the new volume, then exit.
-    import json
-    import sys
-    from dataclasses import asdict
+def read_message(text, fields):
+    """Read one flat JSON object, rejecting duplicate or unexpected fields."""
 
-    request = StepRequest(**json.load(sys.stdin))
-    json.dump(asdict(reference_step(request)), sys.stdout, allow_nan=False)
+    def unique_fields(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError("Duplicate pump field")
+        return values
+
+    # Use floats for integer tokens too, so both use the same range check.
+    data = json.loads(text, object_pairs_hook=unique_fields, parse_int=float)
+    if not isinstance(data, dict) or data.keys() != fields:
+        raise ValueError(f"Expected pump fields {sorted(fields)}")
+    for name, value in data.items():
+        if not isinstance(value, float) or not math.isfinite(value):
+            raise ValueError(f"Expected a finite number for {name}")
+    return data
+
+
+if __name__ == "__main__":
+    import sys
+
+    message = read_message(sys.stdin.read(), {"time", "dt", "value", "rate"})
+    request = StepRequest(**message)
+    if request.dt <= 0 or request.time < request.dt:
+        raise ValueError("Require time >= dt > 0")
+    # Serialize before writing so an overflowing update produces no partial reply.
+    print(json.dumps(asdict(reference_step(request)), allow_nan=False))

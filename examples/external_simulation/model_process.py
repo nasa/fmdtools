@@ -21,7 +21,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from .external_sim import StepRequest, StepResult
+from .external_sim import StepRequest, StepResult, read_message
 from .model_main import CoupledFunction
 
 
@@ -32,11 +32,11 @@ def process_step(request: StepRequest) -> StepResult:
         [sys.executable, "-I", str(script)],
         input=json.dumps(asdict(request), allow_nan=False),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
         timeout=10,
     )
-    return StepResult(**json.loads(completed.stdout))
+    return StepResult(**read_message(completed.stdout, {"value"}))
 
 
 class ProcessPump(CoupledFunction):
