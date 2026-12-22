@@ -15,6 +15,7 @@ These are the main parts of the example repo:
 * ``external_sim.py`` contains the calculation and its input/output types.
 * ``adapter.py`` checks the data exchanged with that calculation.
 * ``model_main.py`` connects the adapter to an fmdtools ``Function``.
+* ``model_process.py`` runs the same calculation in a separate Python process.
 * ``test_model_main.py`` verifies the result and the simulation lifecycle.
 
 
@@ -91,6 +92,14 @@ Step 4. Run the model and verify the result
 With an editable fmdtools installation, run the example from the repository root::
 
     python -m fmdtools_examples.external_simulation.model_main
+
+To run the same pump in a separate process, use::
+
+    python -m fmdtools_examples.external_simulation.model_process
+
+Each step sends the time, step duration, previous volume and flow rate as
+JSON on standard input. The process returns the new volume on standard
+output and exits. Both versions deliver 6 litres in 3 seconds.
 
 You can also run the nominal and faulty cases directly:
 
