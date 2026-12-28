@@ -13,9 +13,7 @@ And functions:
 
 Private Methods:
 
-- :func:`clean_resultdict_keys`: Helper function for recreating results dictionary keys
-  (tuples) from a dictionary loaded from a file (where keys are strings)
-  (used in csv/json results)
+- :func:`clean_resultdict_keys`: Legacy tuple key conversion
 - :func:`get_dict_attr`: Gets attributes *attr from a given nested dict dict_in of class
   des_class
 - :func:`fromdict`: Creates new history/result from given dictionary
@@ -1142,7 +1140,7 @@ def load(filename, filetype="", renest_dict=True, indiv=False, Rclass=Result):
     """
     Load a given (result or history) results dictionary from a (npz/csv/json) file.
 
-    e.g. a file saved using process.save_result or save_args in propagate functions.
+    CSV and JSON keys are read as written, including names that look like tuples.
 
     Parameters
     ----------
@@ -1195,7 +1193,6 @@ def load_csv(filename, indiv=False):
     else:
         resulttab = pandas.read_csv(filename)
     resultdict = resulttab.to_dict("list")
-    resultdict = clean_resultdict_keys(resultdict)
     for key in resultdict:
         if (len(resultdict[key]) == 1 and
                 (isinstance(resultdict[key], list) or
@@ -1213,16 +1210,11 @@ def load_json(filename, indiv=False):
     """Load json files."""
     import json
     with open(filename, 'r', encoding='utf8') as file_handle:
-        loadeddict = json.load(file_handle)
-        if indiv:
-            key = [*loadeddict.keys()][0]
-            loadeddict = loadeddict[key]
-            loadeddict = {key+"."+innerkey: values for innerkey,
-                          values in loadeddict.items()}
-            resultdict = clean_resultdict_keys(loadeddict)
-        else:
-            resultdict = clean_resultdict_keys(loadeddict)
-    file_handle.close()
+        resultdict = json.load(file_handle)
+    if indiv:
+        scenario = next(iter(resultdict))
+        resultdict = {scenario + "." + key: value
+                      for key, value in resultdict[scenario].items()}
     return resultdict
 
 
