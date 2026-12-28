@@ -7,6 +7,52 @@ As such, it can be helpful to document what fmdtools version you are running in 
 This also helps us (as developers) address bugs which affect specific versions of fmdtools, as well as identify bugs which were introduced in updates.
 
 
+## Keep the inputs for each stochastic replicate
+
+Version the analysis script, model and environment together. When sharing
+results separately, keep the inputs for each scenario next to the outputs.
+A reviewer may need to check whether two designs used the same random
+inputs or rerun one surprising result.
+
+For example, compare two pump delays with two replicates per delay. The
+sample seed is 42 in both runs. With `seed_comb="shared"`, each replicate
+uses the same seed across delays. With `"independent"`, each scenario gets
+its own seed. The cost summaries can agree even when the grid noise differs.
+
+The [water pump example](../examples/water_pump/readme.rst) saves a plain
+JSON dictionary keyed by scenario name under `scenarios`. Use two new
+directories and compare the same replicate across delays.
+
+```python
+import json
+from pathlib import Path
+
+from fmdtools_examples.water_pump.script_replay import run_experiment, replay
+
+for policy in ("shared", "independent"):
+    run_experiment(policy, seed=42, seed_comb=policy)
+    with (Path(policy) / "inputs.json").open(encoding="utf-8") as stream:
+        inputs = json.load(stream)
+    rows = inputs["scenarios"]
+    for name in ("rep0_var_0", "rep0_var_2"):
+        print(policy, name, rows[name]["delay"], rows[name]["seed"])
+
+result, history = replay("independent", "rep0_var_2")
+```
+
+Use the recorded **scenario seed** to rerun one row. The sample seed alone
+does not identify that row's random stream. For the full sweep, preserve
+the order of parameter combinations, replicate count and seed policy.
+Matching seeds give matching draws only where the model makes the same
+random calls in the same order.
+
+When adapting this example, record the inputs your script varies, including
+any overrides to the model's simulation settings. Keep scenario weights
+with the rows so that a replay retains its original role in the analysis.
+The dictionary is specific to the analysis. Keep a reference to the code
+revision and any external input data with the run.
+
+
 ## Plan your model to avoid technical debt
 
 Simple, small models are relatively easy to define in fmdtools with a few functions, flows, and behaviors. As such, it can be easy to get in the habit of not planning or organizing development systematically, which leads to issues when developing larger models. Specifically, code that is *written into existence* instead of designed, planned, edited, tested, and documented. This leads to [Technical debt](https://en.wikipedia.org/wiki/Technical_debt), which is the inherent difficulty of modifying code that was written ad-hoc rather than designed. Unless this technical debt is resolved, the ability to modify a model (e.g., to add new behaviors, conduct analyses, etc) will be limited by the complicated and unwieldy existing code. 
