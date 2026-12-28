@@ -1579,7 +1579,7 @@ class ParameterSample(BaseSample):
     def add_variable_replicates(self, x_combos, replicates=1, seed_comb='shared',
                                 name='var', weight=1.0):
         """
-        Add replicates for the given cominations of variables.
+        Add replicates for the given combinations of variables.
 
         Parameters
         ----------
@@ -1589,10 +1589,12 @@ class ParameterSample(BaseSample):
         replicates : int, optional
             Number of replicates to add of the variable. The default is 1.
         seed_comb : str, optional
-            How to combine seeds ('shared' or 'independent'). 'shared' uses the same
-            seed for each value while 'independent' uses different seeds over all
-            variable values, including one replicate per value. A single total
-            scenario retains the sample seed. The default is 'shared'.
+            With 'shared' (default), the same replicate index uses the same
+            seed across parameter combinations. With 'independent', each
+            scenario gets its own seed, even with one replicate per combination.
+            A single scenario retains the sample seed. To reproduce the seed
+            assignments, use the same integer sample seed, ordered combinations,
+            replicate count and seed_comb in a single call.
         name : str, optional
             Name prefix for the set of replicates. The default is 'var'.
         weight : float, optional

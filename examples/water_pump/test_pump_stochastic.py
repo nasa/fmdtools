@@ -83,6 +83,34 @@ class StochasticPumpTests(unittest.TestCase, CommonTests):
             mdl2.update_seed(seed)
             self.assertEqual(seed, mdl.r.seed, mdl2.r.seed)
 
+    def test_parameter_replicate_histories(self):
+        """Repeat a sampling design and check which pump runs share grid noise."""
+        def run(mode):
+            domain = ParameterDomain(PumpParam)
+            domain.add_variable("delay")
+            sample = ParameterSample(domain, seed=42)
+            sample.add_variable_replicates([[1], [10]], replicates=2, seed_comb=mode)
+            model = Pump(sp={"run_stochastic": True})
+            _, history = prop.parameter_sample(model, sample, showprogress=False)
+            return sample.get_scen_values("r.seed"), history
+
+        for mode in ("shared", "independent"):
+            with self.subTest(seed_comb=mode):
+                seeds, history = run(mode)
+                repeated_seeds, repeated = run(mode)
+                self.assertEqual(seeds, repeated_seeds)
+                self.assertEqual(history.keys(), repeated.keys())
+                for key in history:
+                    np.testing.assert_array_equal(history[key], repeated[key], err_msg=key)
+
+                noise = [history[name + ".fxns.import_ee.r.s.grid_noise"]
+                         for name in seeds]
+                self.assertEqual(len(noise), 4)
+                self.assertEqual(len(set(seeds.values())), 2 if mode == "shared" else 4)
+                self.assertFalse(np.array_equal(noise[0], noise[1]))
+                for first, second in zip(noise[:2], noise[2:]):
+                    self.assertEqual(np.array_equal(first, second), mode == "shared")
+
     def test_run_approach(self):
         """Test that random behaviors average out."""
         mdl = Pump(track={'fxns': {'move_water': "r"}}, sp=dict(run_stochastic=True))
