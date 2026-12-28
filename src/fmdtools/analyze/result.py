@@ -56,37 +56,24 @@ from collections import UserDict
 
 
 def clean_resultdict_keys(resultdict_dirty):
-    """
-    Clean the keys of a loaded dictionary.
+    """Convert legacy tuples of strings to dotted paths without overwriting keys."""
+    from ast import literal_eval
 
-    Helper function for recreating results dictionary keys (tuples) from a dictionary
-    loaded from a file (where keys are strings) (used in csv/json results).
-
-    Parameters
-    ----------
-    resultdict_dirty : dict
-        Results dictionary where keys are strings
-
-    Returns
-    -------
-    resultdict : dict
-        Results dictionary where keys are tuples
-    """
     resultdict = {}
-    for key in resultdict_dirty:
-        newkey = tuple(key.replace("'", "").replace("(", "").replace(")", "").split(", "))
-        if any(['t=' in strs for strs in newkey]):
-            joinfirst = [ind for ind, strs in enumerate(newkey) if 't=' in strs][0] + 1
-        else:
-            joinfirst = 0
-        if joinfirst == 2:
-            newkey = tuple([", ".join(newkey[:2])])+newkey[2:]
-        elif joinfirst > 2:
-            nomscen = newkey[:joinfirst-2]
-            faultscen = tuple([", ".join(newkey[joinfirst-2:joinfirst])])
-            vals = newkey[joinfirst:]
-            newkey = nomscen+faultscen+vals
-        resultdict[newkey[0]] = resultdict_dirty[key]
+    for key, value in resultdict_dirty.items():
+        path = key
+        if key.startswith("(") and key.endswith(")"):
+            try:
+                parts = literal_eval(key)
+            except (SyntaxError, ValueError):
+                parts = None
+            if (isinstance(parts, tuple) and parts
+                    and all(isinstance(part, str) for part in parts)):
+                path = join_key(parts)
+        if path in resultdict:
+            raise ValueError(f"Multiple keys map to {path!r}. "
+                             "Reload with legacy_tuple_keys=False to keep both.")
+        resultdict[path] = value
     return resultdict
 
 
@@ -469,19 +456,28 @@ class Result(UserDict):
         """
         return fromdict(Result, inputdict)
 
-    def load(filename, filetype="", renest_dict=False, indiv=False):
-        """Load as Result using :func:`load'."""
-        inputdict = load(filename, filetype=filetype, renest_dict=renest_dict,
-                         indiv=indiv, Rclass=Result)
-        return fromdict(Result, inputdict)
+    @classmethod
+    def load(cls, filename, filetype="", renest_dict=False, indiv=False, *,
+             legacy_tuple_keys=False):
+        """Load a result or history using :func:`load`."""
+        return load(filename, filetype=filetype, renest_dict=renest_dict,
+                    indiv=indiv, Rclass=cls, legacy_tuple_keys=legacy_tuple_keys)
 
-    def load_folder(folder, filetype, renest_dict=False):
-        """Load as History using :func:`load_folder'."""
-        files_toread = load_folder(folder, filetype)
-        result = Result()
-        for filename in files_toread:
-            result.update(Result.load(folder+'/'+filename, filetype,
-                          renest_dict=renest_dict, indiv=True))
+    @classmethod
+    def load_folder(cls, folder, filetype, renest_dict=False, *,
+                    legacy_tuple_keys=False):
+        """Load individual files with the same tuple key option as :func:`load`."""
+        result = cls()
+        for filename in load_folder(folder, filetype):
+            item = cls.load(os.path.join(folder, filename), filetype,
+                            renest_dict=renest_dict, indiv=True,
+                            legacy_tuple_keys=legacy_tuple_keys)
+            if legacy_tuple_keys and filetype in ("csv", "json"):
+                for key in item:
+                    if key in result:
+                        raise ValueError(f"Duplicate key {key!r} loading {filename!r}. "
+                                         "Check the individual scenario files.")
+            result.update(item)
         if renest_dict == False:
             result = result.flatten()
         return result
@@ -1136,11 +1132,13 @@ class Result(UserDict):
         return fig, axs
 
 
-def load(filename, filetype="", renest_dict=True, indiv=False, Rclass=Result):
+def load(filename, filetype="", renest_dict=True, indiv=False, Rclass=Result, *,
+         legacy_tuple_keys=False):
     """
     Load a given (result or history) results dictionary from a (npz/csv/json) file.
 
-    CSV and JSON keys are read as written, including names that look like tuples.
+    By default, CSV and JSON keys are read as written, even if they look like
+    tuples. For a legacy export, use ``Result.load(path, legacy_tuple_keys=True)``.
 
     Parameters
     ----------
@@ -1150,18 +1148,27 @@ def load(filename, filetype="", renest_dict=True, indiv=False, Rclass=Result):
         Use to specify a filetype for the file (if not included in the filename).
         The default is "".
     renest_dict : bool, optional
-        Whether to return . The default is True.
+        Keep the stored nesting. If False, flatten the loaded result or history.
     indiv : bool, optional
         Whether the result is an individual file
         (e.g., in a folder of results for a given simulation).
         The default is False.
     Rclass : class
-        Class to return (Result, History, or Dict)
+        Class to return (Result, History, or dict).
+    legacy_tuple_keys : bool, optional
+        For trusted legacy CSV or JSON files, convert string tuples such as
+        ``"('pump', 'cost')"`` to ``"pump.cost"``. Scenario IDs in individual
+        files and NPZ keys stay literal. Defaults to False.
 
     Returns
     -------
-    result : Result/History
-        Corresponding result/hist object with data loaded from the file.
+    result : Result, History, or dict
+        Data loaded from the file.
+
+    Raises
+    ------
+    ValueError
+        If two keys would map to the same path during legacy conversion.
     """
     if not os.path.exists(filename):
         raise Exception("File does not exist: "+filename)
@@ -1170,9 +1177,11 @@ def load(filename, filetype="", renest_dict=True, indiv=False, Rclass=Result):
         loaded = np.load(filename)
         resultdict = {k: v[()] for k, v in loaded.items()}
     elif filetype == 'csv':  # add support for nested dict mdlhist using flatten_hist?
-        resultdict = load_csv(filename, indiv=indiv)
+        resultdict = load_csv(filename, indiv=indiv,
+                              legacy_tuple_keys=legacy_tuple_keys)
     elif filetype == 'json':
-        resultdict = load_json(filename, indiv=indiv)
+        resultdict = load_json(filename, indiv=indiv,
+                               legacy_tuple_keys=legacy_tuple_keys)
     else:
         raise Exception("Invalid File Type")
     if Rclass not in [dict, 'dict']:
@@ -1185,14 +1194,16 @@ def load(filename, filetype="", renest_dict=True, indiv=False, Rclass=Result):
     return result
 
 
-def load_csv(filename, indiv=False):
-    """Load csv files."""
+def load_csv(filename, indiv=False, *, legacy_tuple_keys=False):
+    """Load CSV with optional legacy key conversion as in :func:`load`."""
     import pandas
     if indiv:
         resulttab = pandas.read_csv(filename, skiprows=1)
     else:
         resulttab = pandas.read_csv(filename)
     resultdict = resulttab.to_dict("list")
+    if legacy_tuple_keys:
+        resultdict = clean_resultdict_keys(resultdict)
     for key in resultdict:
         if (len(resultdict[key]) == 1 and
                 (isinstance(resultdict[key], list) or
@@ -1206,15 +1217,19 @@ def load_csv(filename, indiv=False):
     return resultdict
 
 
-def load_json(filename, indiv=False):
-    """Load json files."""
+def load_json(filename, indiv=False, *, legacy_tuple_keys=False):
+    """Load JSON with optional legacy key conversion as in :func:`load`."""
     import json
     with open(filename, 'r', encoding='utf8') as file_handle:
         resultdict = json.load(file_handle)
     if indiv:
         scenario = next(iter(resultdict))
+        resultdict = resultdict[scenario]
+    if legacy_tuple_keys:
+        resultdict = clean_resultdict_keys(resultdict)
+    if indiv:
         resultdict = {scenario + "." + key: value
-                      for key, value in resultdict[scenario].items()}
+                      for key, value in resultdict.items()}
     return resultdict
 
 

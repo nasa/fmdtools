@@ -164,23 +164,6 @@ class History(Result):
         """Create history from dictionary. Used in initialization."""
         return fromdict(History, inputdict)
 
-    def load(filename, filetype="", renest_dict=False, indiv=False):
-        """Load file as History using :func:`load'."""
-        inputdict = load(filename, filetype=filetype,
-                         renest_dict=renest_dict, indiv=indiv, Rclass=History)
-        return fromdict(History, inputdict)
-
-    def load_folder(folder, filetype, renest_dict=False):
-        """Load folder as History using :func:`load_folder'."""
-        files_toread = load_folder(folder, filetype)
-        hist = History()
-        for filename in files_toread:
-            hist.update(History.load(folder+'/'+filename, filetype,
-                                     renest_dict=renest_dict, indiv=True))
-        if renest_dict == False:
-            hist = hist.flatten()
-        return hist
-
     def get_different(self, other):
         """
         Find the values of two histories which are different.
