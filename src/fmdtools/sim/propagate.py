@@ -416,14 +416,22 @@ class SimEvent(BaseSimContainer):
                 self.mdl_copy = mdl(time=self.time, **kwar, copy=True)
             else:
                 mdl(time=self.time, **kwar)
-            if self.to_return:
-                nomresult = getattr(nomresult, t_key(self.time), {})
-                self.result = mdl.get_result(to_return=self.to_return, scen=scen,
-                                             nomhist=nomhist, nomresult=nomresult,
-                                             **kwargs)
-            self.simulated = True
+            if mdl._end_condition_met and self.time != "end":
+                mdl.cut_hist()
+                if mdl.t.time < self.time:
+                    return
+            self.collect_result(mdl, scen, nomhist, nomresult, **kwargs)
         else:
             raise Exception("Event already simulated.")
+
+    def collect_result(self, mdl, scen={}, nomhist={}, nomresult={}, **kwargs):
+        """Record results at the current state without stepping the model."""
+        if self.to_return:
+            nomresult = getattr(nomresult, t_key(self.time), {})
+            self.result = mdl.get_result(to_return=self.to_return, scen=scen,
+                                         nomhist=nomhist, nomresult=nomresult,
+                                         **kwargs)
+        self.simulated = True
 
 
 class BaseSimulation(BaseSimContainer):
@@ -449,6 +457,8 @@ class BaseSimulation(BaseSimContainer):
         specified in a few ways, including: {'time': ['val', 'classify', 'graph']}, where
         time would be the sim time to get the result from, 'val' would be a value to
         get, 'classify' would be what mdl.classify() returns, and 'graph' would be a graph.
+        If an end condition is met, results include requests at the stopping time
+        and omit later times. The 'end' request uses the stopped state.
     tosave : bool
         Whether to save the results/history of the sim. Default is False
     overwrite : bool
@@ -648,9 +658,16 @@ class Simulation(BaseSimulation):
         return tuple(rets)
 
     def run(self, **kwargs):
-        """Run the simevents and add results to the result dict."""
+        """Run events through the stopping time and collect final results there."""
+        stopped = False
         for simevent in self.simevents:
-            simevent.run(self.mdl, scen=self.scen, **kwargs)
+            if stopped:
+                if simevent.time != 'end':
+                    continue
+                simevent.collect_result(self.mdl, scen=self.scen, **kwargs)
+            else:
+                simevent.run(self.mdl, scen=self.scen, **kwargs)
+                stopped = self.mdl._end_condition_met
             if simevent.result:
                 self.result[t_key(simevent.time)] = simevent.result
 
@@ -1061,8 +1078,16 @@ class MultiEventSimulation(MultiSimulation):
         if self.staged:
             sim_kwar = self.gen_sim_kwargs(**kwargs, protect=False,
                                            copy=not bool(self.pool))
-            return [({**sim_kwar, 'scen': scen, 'mdl': self.mdls[scen.time].copy()},
-                     call_kwar) for scen in scenlist]
+            inputs = []
+            for scen in scenlist:
+                if self.mdl.sp.end_condition and scen.time not in self.mdls:
+                    # A nominal stop can precede the requested checkpoint. Replay
+                    # from the start so classification still uses this scenario.
+                    args = self.gen_sim_kwargs(**kwargs, protect=True)
+                else:
+                    args = {**sim_kwar, 'mdl': self.mdls[scen.time].copy()}
+                inputs.append(({**args, 'scen': scen}, call_kwar))
+            return inputs
         else:
             sim_kwar = self.gen_sim_kwargs(**kwargs, protect = not self.pool)
             return [({**sim_kwar, 'scen': scen}, call_kwar) for scen in scenlist]
