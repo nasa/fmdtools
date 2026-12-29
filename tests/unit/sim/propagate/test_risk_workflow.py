@@ -235,6 +235,44 @@ class TestRiskWorkflow(unittest.TestCase):
                 self.assertEqual(model.s.loss, 0.0)
                 self.assertFalse(model.m.any_faults())
 
+    def test_domain_probability_reaches_loss_history_and_fmea(self):
+        # Two stops lose 20 and 10. With probability 1/8 per simulation
+        # and weights 1/4 and 3/4, the expected loss is 50/32.
+        for staged in (False, True):
+            with self.subTest(staged=staged):
+                model = WorkflowModel("risk", sp={"end_time": 4.0, "units": "hr"})
+                domain = FaultDomain(model)
+                domain.add_fault("risk", "stop", prob=0.125, units="sim")
+                sample = FaultSample(domain)
+                sample.add_fault_times([1.0, 3.0], weights=[0.25, 0.75])
+                result, history = propagate.fault_sample(
+                    model, sample, staged=staged, showprogress=False
+                )
+                first, last = sample.scenarios()
+                for scenario in (first, last):
+                    losses = REFERENCE[("stop", scenario.time)][1]
+                    np.testing.assert_array_equal(history[scenario.name + ".s.loss"], losses)
+                    self.assertEqual(
+                        result[scenario.name + ".tend.classify.cost"], losses[-1]
+                    )
+                rates = {s.name: s.rate for s in sample.scenarios()}
+                weighted = history.get_scens(*rates).get_metric(
+                    "s.loss", method="expected", rates=rates, axis=0, round_value=False
+                )
+                table = FMEA(
+                    result,
+                    sample,
+                    group_by=(),
+                    expected_metric="cost",
+                    rates="scenario_rate",
+                    round_value=False,
+                )
+                self.assertEqual(table["expected_cost"][()], 50 / 32)
+                np.testing.assert_array_equal(weighted, np.array([0, 5, 10, 30, 50]) / 32)
+                self.assertEqual(weighted[-1], table["expected_cost"][()])
+                self.assertEqual((first.rate, last.rate), (1 / 32, 3 / 32))
+                self.assertEqual(model.m.get_fault("stop").prob, 0.04)
+
     def test_reordered_nested_outputs_keep_scenario_alignment(self):
         model, sample = make_workflow()
         result, history = propagate.fault_sample(model, sample, showprogress=False)
