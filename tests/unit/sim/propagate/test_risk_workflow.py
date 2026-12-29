@@ -190,9 +190,14 @@ class TestRiskWorkflow(unittest.TestCase):
             0.2,
             places=13,
         )
-        for factors, reference in (
-            (("fault",), {("slow",): 2.0, ("stop",): 2.5, ("zero",): 0.0}),
-            (("time",), {(1.0,): 1.8, (3.0,): 2.7}),
+        # The stop and zero-rate faults both reach the hazard threshold.
+        for factors, reference, counts in (
+            (
+                ("fault",),
+                {("slow",): 2.0, ("stop",): 2.5, ("zero",): 0.0},
+                {("slow",): 0, ("stop",): 2, ("zero",): 2},
+            ),
+            (("time",), {(1.0,): 1.8, (3.0,): 2.7}, {(1.0,): 2, (3.0,): 2}),
         ):
             table = FMEA(
                 raw_result,
@@ -200,9 +205,11 @@ class TestRiskWorkflow(unittest.TestCase):
                 group_by=factors,
                 expected_metric="cost",
                 rate_metric="hazard",
+                total_metric="hazard",
                 rates="scenario_rate",
                 round_value=False,
             )
+            self.assertEqual(table["total_hazard"], counts)
             self.assertEqual(set(table["expected_cost"]), set(reference))
             for group, expected in reference.items():
                 self.assertAlmostEqual(table["expected_cost"][group], expected, 13)
