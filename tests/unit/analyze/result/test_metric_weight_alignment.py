@@ -72,6 +72,22 @@ class TestMetricWeightAlignment(unittest.TestCase):
                         )
                         np.testing.assert_allclose(actual, [19.0, 38.0])
 
+    def test_history_counts_keep_the_time_axis_with_named_rates(self):
+        history = History(
+            {
+                "a.loss": np.array([0, 5, 2]),
+                "b.loss": np.array([0, 0, 3]),
+                "b.rate": 0.0,
+                "a.rate": 0.25,
+            }
+        )
+        for source in (history, history.nest()):
+            with self.subTest(nested=source is not history):
+                counts = source.get_metric("loss", "total", rates="rate", axis=0)
+                np.testing.assert_array_equal(counts, [0, 1, 2])
+                rates = source.get_metric("loss", "rate", rates="rate", axis=0)
+                np.testing.assert_allclose(rates, [0, 0.25, 0.25])
+
     def test_external_mappings_follow_selected_values_not_other_fields(self):
         result = Result(
             {"a.note": 5.0, "b.cost": 10.0, "a.cost": 100.0, "unused.note": 2.0}
