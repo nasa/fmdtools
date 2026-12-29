@@ -21,13 +21,30 @@ import unittest
 
 import numpy as np
 
-from fmdtools.analyze.common import calc_expected, calc_metric, calc_rate
+from fmdtools.analyze.common import calc_expected, calc_metric, calc_rate, calc_total
 from fmdtools.analyze.history import History
 from fmdtools.analyze.result import Result
 from fmdtools.define.block.function import ExampleFunction
 from fmdtools.define.container.parameter import ExampleParameter
 from fmdtools.sim import propagate
 from fmdtools.sim.sample import ParameterDomain, ParameterSample
+
+
+class TestOccurrenceTotals(unittest.TestCase):
+    def test_count_rate_and_expected_cost_are_distinct(self):
+        costs = [10, 40]
+        rates = [0.1, 0.2]
+        self.assertEqual(calc_total(costs, rates=rates), 2)
+        self.assertAlmostEqual(calc_rate(costs, rates=rates), 0.3)
+        self.assertAlmostEqual(calc_expected(costs, rates=rates), 9.0)
+
+    def test_total_counts_nonzero_values_regardless_of_rate(self):
+        values = [0, -3, 2]
+        for rates in (None, 0.5, [1, 0, 0], [1, 2, 3]):
+            with self.subTest(rates=rates):
+                total = calc_metric(values, "total", rates=rates)
+                self.assertIsInstance(total, np.integer)
+                self.assertEqual(total, 2)
 
 
 class TestDefaultMetricRates(unittest.TestCase):
