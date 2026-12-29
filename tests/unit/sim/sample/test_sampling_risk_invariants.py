@@ -198,6 +198,34 @@ class TestSamplingRiskInvariants(unittest.TestCase):
                         )
                     self._assert_risk(sample, expected, costs)
 
+    def test_domain_rate_across_time_and_phase_sampling(self):
+        # Override the model's hourly rate and opportunities. Exposure is
+        # 3 hours in early and 4 in late, so 0.001/min gives .045 and .18.
+        model = make_model()
+        overrides = dict(prob=0.001, units="min", phases={"early": 0.25, "late": 0.75})
+        for method, args, _, _ in (("times", (), {}, {}), *METHODS[:3]):
+            with self.subTest(method=method):
+                if method == "times":
+                    domain = FaultDomain(model)
+                    domain.add_fault(model.name, "sensor", **overrides)
+                    sample = FaultSample(domain)
+                    sample.add_fault_times([0, 2, 3, 6], weights=[0.25, 0.75, 0.5, 0.5])
+                    rates = [s.rate for s in sample.scenarios()]
+                    self.assertEqual(len(rates), 4)
+                    for rate, target in zip(rates, (0.01125, 0.03375, 0.09, 0.09)):
+                        self.assertAlmostEqual(rate, target, places=13)
+                else:
+                    sample = SampleApproach(model)
+                    sample.add_faultdomain(
+                        "sensor", "fault", model.name, "sensor", **overrides
+                    )
+                    sample.add_faultsample(
+                        "times", "fault_phases", "sensor", method=method, args=args
+                    )
+                for phase, expected in (("early", 0.045), ("late", 0.18)):
+                    total = sum(s.rate for s in sample.scenarios() if s.phase == phase)
+                    self.assertAlmostEqual(total, expected, places=13)
+
     def test_two_phase_joint_rates_match_between_wrappers_and_sampling_methods(self):
         # Joint independent rates per phase:
         # early: (.01 * 3 * .75) * (.02 * 3 * .20) = .00027
