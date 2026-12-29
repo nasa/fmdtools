@@ -1008,7 +1008,8 @@ class FaultSample(BaseSample):
         weight : float, optional
             Weighting factor for the scenario rate. The default is 1.0.
         kwargs : kwargs
-            Non-default arguments for the fault (e.g., disturbances etc.)
+            Explicit arguments override the domain's rate parameters. A direct
+            call for an unregistered pair uses the model defaults.
 
         Examples
         --------
@@ -1027,13 +1028,20 @@ class FaultSample(BaseSample):
         [SingleFaultScenario(sequence={5.0: Injection(faults={'ex_fxn': {'low': {'prob': np.float64(1.0), 'cost': np.float64(0.0), 'phases': (), 'disturbances': (('s.x', 15.0),), 'units': np.str_('sim')}}}, disturbances={})}, times=(5,), obj='ex_fxn', fault='low', rate=np.float64(1.0), name='ex_fxn_low_15_t5', time=5, phase='na')]
         """
         self._times.add(time)
+        rate_kwargs = {}
         if len(faulttup) > 2:
             kwargs = {**self.faultdomain.faults[faulttup].asdict(), **kwargs}
+        elif faulttup in self.faultdomain.faults:
+            fault = self.faultdomain.faults[faulttup]
+            rate_kwargs = dict(prob=fault.prob, phases=fault.phases, units=fault.units)
+            # The domain has already applied Mode.failrate to the stored probability.
+            if 'prob' not in kwargs:
+                rate_kwargs['failrate'] = 1.0
         rate_maps = getattr(self, '_rate_phasemaps', {})
         scen = SingleFaultScenario.from_fault(faulttup, time, mdl=self.faultdomain.mdl,
                                               weight=weight, phasemap=self.phasemap,
                                               rate_phasemap=rate_maps.get(faulttup[:2]),
-                                              **kwargs)
+                                              rate_kwargs=rate_kwargs, **kwargs)
         self._scenarios.append(scen)
 
     def add_joint_fault_scenario(self, faulttups, time, weight=1.0, baserate='ind',
