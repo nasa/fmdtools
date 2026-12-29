@@ -65,6 +65,31 @@ def test_history_phases_and_fault_rates_use_same_timestep(dt):
     ) == pytest.approx(0.1 * 0.8 * 3 * dt)
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "start, end, dt, boundary",
+    [(0.0, 0.2, 0.1, 0.3), (0.05, 0.35, 0.1, 0.45), (-0.5, -0.3, 0.1, -0.2)],
+)
+def test_decimal_boundary_belongs_to_the_next_phase(start, end, dt, boundary, reverse):
+    intervals = [("off", [start, end]), ("on", [boundary, boundary])]
+    if reverse:
+        intervals.reverse()
+    phases = PhaseMap(dict(intervals), dt=dt)
+    first = phases.get_phase_times("on")[0]
+    assert first == boundary
+    assert phases.find_phase(np.nextafter(first, -np.inf)) == "off"
+    assert phases.find_phase(first) == "on"
+    assert phases.find_phase(np.nextafter(first, np.inf)) == "on"
+
+
+def test_decimal_stop_is_exclusive_even_without_a_following_phase():
+    phases = PhaseMap({"off": [0.0, 0.2]}, dt=1.0)
+    assert phases.find_phase(np.nextafter(0.3, -np.inf), dt=0.1) == "off"
+    with pytest.raises(Exception, match="not in phases"):
+        phases.find_phase(0.3, dt=0.1)
+    assert phases.find_phase(0.3) == "off"
+
+
 def test_explicit_timestep_override_remains_supported():
     phases = PhaseMap({"on": [0.0, 0.25], "off": [0.5, 1.0]}, dt=0.25)
     assert phases.find_phase(0.5, 1.0) == "on"
