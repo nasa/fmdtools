@@ -449,9 +449,11 @@ def calc_percent(data, weights=None, rates=None, **kwargs):
     return calc_metric(data, **{**kwargs, 'dtype': bool, 'weights': weights})
 
 
-def calc_total(data, weights=None, **kwargs):
+def calc_total(data, weights=None, rates=None, **kwargs):
     """
-    Calculate the total number of non-zero values in data using calc_metric.
+    Count non-zero values without applying rates or weights.
+
+    Use calc_rate for the combined rate of the non-zero values.
 
     Examples
     --------
