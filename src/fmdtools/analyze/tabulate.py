@@ -461,11 +461,11 @@ class FMEA(BaseTab):
         scenario rates when other metric options are supplied. An explicit
         rates value, including None, overrides this default.
     **kwargs: str/list
-        Metrics to calculate, (e.g., rate_metric='rate', expected_metric='cost')
-        Note that rate and rate metrics become inputs to average and expected.
-        rates='scenario_'
-        All other kwargs will be kwargs to Result.get_metric
-        (e.g., rates or weights for get_expected and get_average)
+        Select metrics for each group. For example, with rates='scenario_rate',
+        total_metric='cost' counts scenarios with non-zero cost, rate_metric='cost'
+        sums their rates, and expected_metric='cost' sums rate times cost.
+        A zero-rate scenario with non-zero cost still contributes to the count.
+        Other keyword arguments are passed to Result.get_metric.
 
     Examples
     --------

@@ -101,6 +101,28 @@ class TestFmeaOutputConsistency(unittest.TestCase):
                         table["average_scenario_rate"][("risk", "minor")], 0.1
                     )
 
+    def test_grouped_occurrences_are_independent_of_scenario_rates(self):
+        # Only the first minor fault has a cost. Both zero-rate faults have costs.
+        for scenario in self.sample.scenarios():
+            if scenario.fault == "minor" and scenario.time == 2.0:
+                self.result[scenario.name + ".tend.classify.cost"] = 0.0
+        table = FMEA(
+            self.result,
+            self.sample,
+            group_by=("fault",),
+            total_metric="cost",
+            rate_metric="cost",
+            expected_metric="cost",
+            rates="scenario_rate",
+        )
+        # Each row gives the count, combined rate and expected cost.
+        expected = {"minor": (1, 0.05, 0.5), "major": (2, 0.1, 7.0), "zero": (2, 0, 0)}
+        for fault, (count, rate, cost) in expected.items():
+            with self.subTest(fault=fault):
+                self.assertEqual(table["total_cost"][(fault,)], count)
+                self.assertAlmostEqual(table["rate_cost"][(fault,)], rate)
+                self.assertAlmostEqual(table["expected_cost"][(fault,)], cost)
+
     def test_grouped_rows_and_exports_preserve_underlying_risk(self):
         for factors in (("obj", "fault"), ("fault",), ("time",), ("fault", "time"), ()):
             with self.subTest(factors=factors):
