@@ -34,6 +34,8 @@ specific language governing permissions and limitations under the License.
 from fmdtools.analyze.common import setup_plot
 from fmdtools.define.base import gen_timerange, t_key
 
+from decimal import Decimal
+
 import numpy as np
 from ordered_set import OrderedSet
 import itertools
@@ -85,6 +87,9 @@ class PhaseMap(object):
         """
         Find the phase that a time occurs in.
 
+        The last sample covers one timestep, excluding the start of the next
+        interval. Compute that boundary in decimal without rounding the query.
+
         Parameters
         ----------
         time : float
@@ -100,9 +105,16 @@ class PhaseMap(object):
         """
         if dt is None:
             dt = self.dt
+        # Only the last sample interval needs decimal arithmetic. Skip phases
+        # more than two steps behind, leaving one step of margin for roundoff.
+        earliest_end = time - 2 * dt if dt > 0 else -np.inf
         for phase, times in self.phases.items():
-            if times[0] <= time < times[1]+dt:
-                return phase
+            if times[0] <= time and times[1] >= earliest_end:
+                if dt > 0 and time <= times[1]:
+                    return phase
+                stop = float(Decimal(str(times[1])) + Decimal(str(dt)))
+                if time < stop:
+                    return phase
         raise Exception("time "+str(time)+" not in phases: "+str(self.phases))
 
     def find_modephase(self, phase):
