@@ -207,7 +207,8 @@ class Simulable(BaseObject):
         Non-default kwargs for mutable containers/roles (to use for reset)
     """
 
-    __slots__ = ('p', 'sp', 'r', 't', 'h', 'track', 'mut_kwargs', '_sims')
+    __slots__ = ('p', 'sp', 'r', 't', 'h', 'track', 'mut_kwargs', '_sims',
+                 '_end_condition_met')
     attrs = (*BaseObject.attrs, "h", "mut_kwargs")
     container_t = Time
     default_track = ["all"]
@@ -229,6 +230,7 @@ class Simulable(BaseObject):
         BaseObject.__init__(self, **kwargs)
         self.check_timestep()
         self._sims = {}
+        self._end_condition_met = False
 
     def check_timestep(self):
         if self.sp.dt < self.t.dt:
@@ -785,6 +787,8 @@ class Simulable(BaseObject):
             If true, returns a copy of the model just before fault injection and
             stops simulation
         """
+        # Report the outcome of this call without evaluating the condition twice.
+        self._end_condition_met = False
         try:
             if time == 'end':
                 time = self.sp.end_time
@@ -810,6 +814,7 @@ class Simulable(BaseObject):
                             self.h.log(self, t_ind, self.t.time)
                     if self.sp.end_condition and not copy:
                         if get_var(self, self.sp.end_condition)():
+                            self._end_condition_met = True
                             break
 
             if end_of_simulation:
