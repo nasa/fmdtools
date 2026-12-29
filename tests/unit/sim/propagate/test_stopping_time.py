@@ -54,6 +54,35 @@ class TestStoppingTime(unittest.TestCase):
         self.assertEqual(dict(result), {"t1p0.s.x": 1, "tend.classify.xy": 2})
         np.testing.assert_array_equal(history["s.x"], [0, 1, 2])
 
+    def test_checkpoint_and_result_use_opposite_sides_of_the_stopping_step(self):
+        model = StopAtTwo(sp={"end_time": 6, "end_condition": "reached_limit"})
+        result, history, copies = nominal(
+            model,
+            ctimes=[2, 4],
+            with_mdls=True,
+            to_return={2: "s.x", 4: "s.x", "end": "classify"},
+        )
+
+        self.assertEqual(set(copies), {2})
+        self.assertEqual(copies[2].t.time, 1)
+        self.assertEqual(copies[2].s.x, 1)
+        self.assertEqual(dict(result), {"t2p0.s.x": 2, "tend.classify.xy": 2})
+        np.testing.assert_array_equal(history["time"], [0, 1, 2])
+
+    def test_staged_and_direct_runs_agree_across_the_nominal_stop(self):
+        model = StopAtTwo(sp={"end_time": 6, "end_condition": "reached_limit"})
+        for time in (2.0, 4.0):
+            with self.subTest(time=time):
+                scenario = SingleFaultScenario.from_fault(
+                    (model.name, "low"), time, mdl=model
+                )
+                options = dict(scen=scenario, to_return={time: "s.x", "end": "classify"})
+                direct = sequence(model, staged=False, **options)
+                staged = sequence(model, staged=True, **options)
+                self.assertEqual(staged, direct)
+                np.testing.assert_array_equal(staged[1]["nominal.time"], [0, 1, 2])
+                self.assertEqual(staged[0]["nominal.tend.classify.xy"], 2)
+
     def test_staged_fault_after_stop_does_not_require_a_late_checkpoint(self):
         model = StopAtTwo(sp={"end_time": 6, "end_condition": "reached_limit"})
         scenario = SingleFaultScenario.from_fault((model.name, "low"), 4.0, mdl=model)
