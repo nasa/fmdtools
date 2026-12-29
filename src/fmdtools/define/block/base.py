@@ -475,6 +475,17 @@ class Simulable(BaseObject):
             fxns = {self.name: self}
         return fxns
 
+    def _get_fault_mode(self, scope):
+        """Return the mode container that owns faults in this scope."""
+        name = self.get_full_name()
+        if name.endswith(scope) or scope in ['self', 'global']:
+            obj = self
+        else:
+            if scope.startswith(name):
+                scope = scope[len(name)+1:]
+            obj = self.get_vars(scope)
+        return obj.m
+
     def get_fault(self, scope, faultmode, **kwargs):
         """
         Get the named Fault for the Simulable in the given scope of the model.
@@ -490,16 +501,10 @@ class Simulable(BaseObject):
         **kwargs: kwargs
             Keyword arguments to Mode.get_fault.
         """
-        name = self.get_full_name()
-        if name.endswith(scope) or scope in ['self', 'global']:
-            obj = self
-        else:
-            if scope.startswith(name):
-                scope = scope[len(name)+1:]
-            obj = self.get_vars(scope)
-        fm = obj.m.get_fault(faultmode, **kwargs)
+        mode = self._get_fault_mode(scope)
+        fm = mode.get_fault(faultmode, **kwargs)
         if not fm:
-            raise Exception("faultmode "+faultmode+" not in "+str(obj.m.__class__))
+            raise Exception("faultmode "+faultmode+" not in "+str(mode.__class__))
         else:
             return fm
 
