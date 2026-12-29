@@ -69,6 +69,20 @@ class WorkflowModel(Function):
         return {"cost": float(self.s.loss), "hazard": bool(self.s.hazardous)}
 
 
+class BoundaryMode(Mode):
+    fault_stop = Fault(prob=0.1, units="hr", phases=(("off", 0.0), ("on", 1.0)))
+
+
+class BoundaryModel(WorkflowModel):
+    """Only a stop at the first active sample loses the observation."""
+
+    container_m = BoundaryMode
+
+    def dynamic_behavior(self):
+        if self.t.time == 0.3 and self.m.has_fault("stop"):
+            self.s.loss = 100.0
+
+
 # Rates are 0.08 or 0.04 per hour * 5 hours * time weights (0.25, 0.75).
 # Each tuple contains the independent rate and the full loss trajectory.
 # End risk: .10*8 + .30*4 + .05*20 + .15*10 = 4.5.
@@ -213,6 +227,55 @@ class TestRiskWorkflow(unittest.TestCase):
             self.assertTrue(frame["expected_cost"].is_monotonic_increasing)
             for group, expected in reference.items():
                 self.assertAlmostEqual(frame["expected_cost"][group], expected, 13)
+
+    def test_expected_loss_at_first_active_sample(self):
+        model = BoundaryModel(
+            "risk",
+            sp={
+                "end_time": 0.6,
+                "dt": 0.1,
+                "units": "hr",
+                "phases": (("off", 0.0, 0.2), ("on", 0.3, 0.6)),
+            },
+            t={"dt": 0.1},
+        )
+        domain = FaultDomain(model)
+        domain.add_fault(model.name, "stop")
+        sample = FaultSample(domain)
+        sample.add_fault_phases("on", method="all")
+        self.assertEqual(sorted(sample.get_times()), [0.3, 0.4, 0.5, 0.6])
+        for staged in (False, True):
+            with self.subTest(staged=staged):
+                result, history = propagate.fault_sample(
+                    model, sample, staged=staged, showprogress=False
+                )
+                traces = history.flatten()
+                outcomes = result.flatten()
+                for scenario in sample.scenarios():
+                    loss = 100.0 if scenario.time == 0.3 else 0.0
+                    np.testing.assert_array_equal(
+                        traces[scenario.name + ".s.loss"],
+                        [0.0, 0.0, 0.0, loss, loss, loss, loss],
+                    )
+                    self.assertEqual(
+                        outcomes[scenario.name + ".tend.classify.cost"], loss
+                    )
+                # 0.1 per hour * 0.4 hours / 4 samples * 100 loss = 1.
+                table = FMEA(
+                    result,
+                    sample,
+                    group_by=("fault",),
+                    expected_metric="cost",
+                    rates="scenario_rate",
+                    round_value=False,
+                )
+                self.assertAlmostEqual(table["expected_cost"][("stop",)], 1.0)
+                rates = {s.name: s.rate for s in sample.scenarios()}
+                self.assertAlmostEqual(sum(rates.values()), 0.04)
+                expected = traces.get_scens(*rates).get_metric(
+                    "s.loss", method="expected", rates=rates, axis=0, round_value=False
+                )
+                np.testing.assert_allclose(expected, [0, 0, 0, 1, 1, 1, 1])
 
     def test_simulation_histories_and_risk_agree_across_execution_paths(self):
         for wrapper, staged, include_nominal in itertools.product(
