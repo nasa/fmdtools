@@ -349,7 +349,8 @@ class SimEvent(BaseSimContainer):
     copy : bool
         Whether to copy the model just before the time.
     mdl_copy : Simulable
-        Copied model at the simevent (returned by run())
+        Snapshot before the event. When an injection coincides with a copy,
+        the live model applies the injection before results are collected.
     injection : Injection
         Injection of faults and disturbances to inject at time.
     to_return : dict
@@ -413,6 +414,8 @@ class SimEvent(BaseSimContainer):
             if self.time == "end":
                 kwar["end_of_simulation"] = True
             if self.copy:
+                if kwar.get("faults") or kwar.get("disturbances"):
+                    kwar["continue_after_copy"] = True
                 self.mdl_copy = mdl(time=self.time, **kwar, copy=True)
             else:
                 mdl(time=self.time, **kwar)
