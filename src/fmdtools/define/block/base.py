@@ -207,7 +207,8 @@ class Simulable(BaseObject):
         Non-default kwargs for mutable containers/roles (to use for reset)
     """
 
-    __slots__ = ('p', 'sp', 'r', 't', 'h', 'track', 'mut_kwargs', '_sims')
+    __slots__ = ('p', 'sp', 'r', 't', 'h', 'track', 'mut_kwargs', '_sims',
+                 '_end_condition_met')
     attrs = (*BaseObject.attrs, "h", "mut_kwargs")
     container_t = Time
     default_track = ["all"]
@@ -229,6 +230,7 @@ class Simulable(BaseObject):
         BaseObject.__init__(self, **kwargs)
         self.check_timestep()
         self._sims = {}
+        self._end_condition_met = False
 
     def check_timestep(self):
         if self.sp.dt < self.t.dt:
@@ -758,7 +760,8 @@ class Simulable(BaseObject):
         self.h.cut(end_ind=self.t.t_ind)
 
     def __call__(self, time=None, proptype="both", faults=[], disturbances={},
-                 inc_at="all", end_of_simulation=False, copy=False):
+                 inc_at="all", end_of_simulation=False, copy=False, *,
+                 continue_after_copy=False):
         """
         Call the Simulable to propagate behavior at a single time-step.
 
@@ -782,18 +785,27 @@ class Simulable(BaseObject):
         end_of_simulation : bool
             Whether this is the end of the simulation (and history should be cut).
         copy : bool
-            If true, returns a copy of the model just before fault injection and
-            stops simulation
+            Return a snapshot taken before the target step and its injections.
+            By default, stop at the snapshot.
+        continue_after_copy : bool
+            With copy=True, execute the target step on the live model after saving
+            the snapshot. If the simulation ends before that step, return None.
         """
+        # Report the outcome of this call without evaluating the condition twice.
+        self._end_condition_met = False
         try:
             if time == 'end':
                 time = self.sp.end_time
             start_time, end_time = self.t.get_sim_times(time)
             sim_times = self.sp.get_timerange(start_time, end_time, dt=self.t.dt)
+            checkpoint = None
+            stop_at_copy = copy and not continue_after_copy
             for t in sim_times:
                 if t == end_time:
                     if copy:
-                        return self.copy()
+                        checkpoint = self.copy()
+                        if stop_at_copy:
+                            return checkpoint
                     if t != self.t.time:  # faults are only injected if not run yet
                         self.set_vars(**disturbances)
                         self.inject_faults(faults)
@@ -808,12 +820,14 @@ class Simulable(BaseObject):
                         log, t_ind = self.sp.get_hist_ind(self.t.t_ind, self.t.time, self.t.dt)
                         if log:
                             self.h.log(self, t_ind, self.t.time)
-                    if self.sp.end_condition and not copy:
+                    if self.sp.end_condition and not stop_at_copy:
                         if get_var(self, self.sp.end_condition)():
+                            self._end_condition_met = True
                             break
 
             if end_of_simulation:
                 self.cut_hist()
+            return checkpoint
         except Exception as e:
             raise Exception("Error simulating " + self.name +
                             " of class " + self.__class__.__name__ +
