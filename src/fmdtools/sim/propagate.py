@@ -170,6 +170,10 @@ def sequence(mdl, seq={}, faultseq={}, disturbances={}, scen={}, rate=np.nan,
     """
     Run a sequence of faults and disturbances in the model at given times.
 
+    Each run checks its own end condition. An injection at the stopping time
+    affects the returned state. Later injections and result requests are skipped,
+    so the nominal and faulty runs can have different histories and result keys.
+
     Parameters
     ----------
     mdl : Simulable
