@@ -158,6 +158,51 @@ class TestSamplingRiskInvariants(unittest.TestCase):
         self.assertTrue(history)
         self.assertFalse(self.model.m.any_faults())
 
+    def test_decimal_phase_rates_include_the_first_sample(self):
+        model = ReferenceFunction(
+            "risk",
+            sp={
+                "end_time": 0.6,
+                "dt": 0.1,
+                "units": "hr",
+                "phases": (("early", 0.0, 0.2), ("late", 0.3, 0.6)),
+            },
+            t={"dt": 0.1},
+        )
+        domain = make_domain(model, "sensor", "power")
+        # Four late samples span 0.4 hours. Apply each opportunity factor once.
+        sensor = 0.01 * 0.25 * 0.4
+        power = 0.02 * 0.80 * 0.4
+        for n_joint, rates in (
+            (1, {"sensor": sensor, "power": power}),
+            (2, {("power", "sensor"): sensor * power}),
+        ):
+            for method, args, weights in (
+                ("all", (), {0.3: 0.25, 0.4: 0.25, 0.5: 0.25, 0.6: 0.25}),
+                ("quad", ([-1.0, 1.0], [1.0, 3.0]), {0.3: 0.25, 0.6: 0.75}),
+            ):
+                with self.subTest(n_joint=n_joint, method=method):
+                    sample = FaultSample(domain)
+                    sample.add_fault_phases(
+                        "late", method=method, args=args, n_joint=n_joint
+                    )
+                    scenarios = sample.scenarios()
+                    expected = {
+                        (fault, time): rate * weight
+                        for fault, rate in rates.items()
+                        for time, weight in weights.items()
+                    }
+                    self.assertEqual(len(scenarios), len(expected))
+                    for scenario in scenarios:
+                        fault = scenario.fault if n_joint == 1 else scenario.modes
+                        self.assertEqual(scenario.phase, "late")
+                        self.assertAlmostEqual(
+                            scenario.rate, expected[fault, scenario.time], 14
+                        )
+                    self.assertAlmostEqual(
+                        sum(s.rate for s in scenarios), sum(rates.values()), 14
+                    )
+
     def test_two_phase_rates_and_fmea_survive_sampling_methods_and_approach(self):
         # Integrated sensor rate: .01 * (3*.75 + 4*.25) = .0325
         # Integrated power rate: .02 * (3*.20 + 4*.80) = .076
