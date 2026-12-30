@@ -21,11 +21,30 @@ import unittest
 
 import numpy as np
 
+from fmdtools.define.block.base import SimParam
 from fmdtools.define.block.function import ExampleFunction
 from fmdtools.sim.propagate import nominal
 
 
 class TestIntervalAlignment(unittest.TestCase):
+    def test_decimal_steps_write_each_scheduled_index_once(self):
+        for interval, times in (
+            (1, [0.0, 0.3, 0.6, 0.9, 1.2, 1.5]),
+            (2, [0.0, 0.6, 1.2]),
+            (3, [0.0, 0.9]),
+        ):
+            with self.subTest(interval=interval):
+                params = SimParam(dt=0.3, end_time=1.7,
+                                  track_times=("interval", interval))
+                writes = []
+                for step, time in enumerate(params.get_timerange(dt=0.1)):
+                    log, index = params.get_hist_ind(step, time, local_dt=0.1)
+                    if log:
+                        writes.append((index, time))
+
+                self.assertEqual(writes, list(enumerate(times)))
+                np.testing.assert_array_equal(params.get_histrange(), times)
+
     def test_run_ends_before_next_recording_time(self):
         model = ExampleFunction(sp={"end_time": 1.5, "track_times": ("interval", 2)},
                                 t={"dt": 0.5})
