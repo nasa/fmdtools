@@ -174,7 +174,7 @@ class SimParam(Parameter, readonly=True):
         if self.track_times[0] == 'all':
             t_ind_rec = t_ind
         elif self.track_times[0] == 'interval':
-            log = t_ind % self.track_times[1] == 0
+            log = log and t_ind % self.track_times[1] == 0
             t_ind_rec = t_ind//self.track_times[1]
         elif self.track_times[0] == 'times':
             matches = np.flatnonzero(np.asarray(self.track_times[1]) == t)
