@@ -55,7 +55,9 @@ class SimParam(Parameter, readonly=True):
         Defines what times to include in the history.
         Options are:
         - ('all',)--all times every tracking timestep dt
-        - ('interval', n)--includes every nth timestep dt in the history
+        - ('interval', n)--includes every nth timestep dt in the history.
+          If the model stops between samples, the history ends at the previous
+          sample. The final result still uses the state at the stopping time.
         - ('times', [t1, ... tn])--only includes times defined in the
           vector [t1 ... tn]
     dt : float

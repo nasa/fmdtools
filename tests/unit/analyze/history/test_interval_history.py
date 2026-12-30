@@ -45,6 +45,20 @@ class TestIntervalHistory(unittest.TestCase):
         np.testing.assert_array_equal(history["s.x"], [0, 2])
         np.testing.assert_array_equal(history["m.faults.low"], [False, False])
 
+    def test_stop_between_samples_keeps_the_final_result_at_the_stop(self):
+        for stop, expected in ((1, [0]), (3, [0, 2]), (5, [0, 2, 4])):
+            with self.subTest(stop=stop):
+                model = StopAtTime(
+                    p={"z": stop},
+                    sp={"end_time": 6, "end_condition": "reached_limit",
+                        "track_times": ("interval", 2)},
+                )
+                result, history = nominal(model)
+
+                np.testing.assert_array_equal(history["time"], expected)
+                np.testing.assert_array_equal(history["s.x"], expected)
+                self.assertEqual(result["tend.classify.xy"], stop)
+
 
 if __name__ == "__main__":
     unittest.main()
