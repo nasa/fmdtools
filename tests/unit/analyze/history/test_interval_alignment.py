@@ -35,3 +35,19 @@ class TestIntervalAlignment(unittest.TestCase):
         np.testing.assert_array_equal(history["time"], [0.0])
         np.testing.assert_array_equal(history["s.x"], [0.0])
         self.assertEqual(result["tend.classify.xy"], 3.0)
+
+    def test_checkpoints_preserve_upcoming_recording_times(self):
+        model = ExampleFunction(sp={"end_time": 4.0, "track_times": ("interval", 2)},
+                                t={"dt": 0.5})
+
+        _, history, copies = nominal(model, ctimes=[2.0, 4.0], with_mdls=True)
+
+        # A later write at the scheduled time can hide an early one in the final history.
+        for time in (2.0, 4.0):
+            with self.subTest(time=time):
+                checkpoint = copies[time]
+                self.assertEqual(checkpoint.t.time, time - 0.5)
+                np.testing.assert_array_equal(checkpoint.h["time"], [0.0, 2.0, 4.0])
+
+        np.testing.assert_array_equal(history["time"], [0.0, 2.0, 4.0])
+        np.testing.assert_array_equal(history["s.x"], [0.0, 4.0, 8.0])
