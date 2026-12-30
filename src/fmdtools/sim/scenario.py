@@ -249,13 +249,15 @@ class SingleFaultScenario(BaseScenario):
 
     @classmethod
     def from_fault(cls, faulttup, time, mdl=None, weight=1.0, phasemap=None,
-                   starttime=None, rate_phasemap=None, **kwargs):
+                   starttime=None, rate_phasemap=None, rate_kwargs=None, **kwargs):
         """
         Generate the fault scenario for faulttup at time.
 
         Simulation starts at `time` (the provided injection time) unless an alternative
         `starttime` argument is provided. A separate rate_phasemap can resolve
         opportunity labels without changing the recorded scenario phase.
+        rate_kwargs supplies defaults for rate calculation only. This allows a
+        domain to change the rate without replacing the model's fault at injection.
 
         Examples
         --------
@@ -271,10 +273,11 @@ class SingleFaultScenario(BaseScenario):
         else:
             phase = ''
         if mdl:
+            rate_params = {**(rate_kwargs or {}), **kwargs}
             rate = mdl.get_scen_rate(faulttup[0], faulttup[1], time,
                                      phasemap=(rate_phasemap if rate_phasemap
                                                is not None else phasemap),
-                                     weight=weight, **kwargs)
+                                     weight=weight, **rate_params)
         else:
             rate = weight
         if starttime is None:
