@@ -235,6 +235,25 @@ class TestRiskWorkflow(unittest.TestCase):
                 self.assertEqual(model.s.loss, 0.0)
                 self.assertFalse(model.m.any_faults())
 
+    def test_reordered_nested_outputs_keep_scenario_alignment(self):
+        model, sample = make_workflow()
+        result, history = propagate.fault_sample(model, sample, showprogress=False)
+        original_result, original_history = (
+            copy.deepcopy(result),
+            copy.deepcopy(history),
+        )
+        keys = list(result)
+        result = Result({k: result[k] for k in keys[1::2] + keys[::2]})
+        history = History(dict(reversed(list(history.items()))))
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                outputs = (
+                    (result.nest(), history.nest()) if nested else (result, history)
+                )
+                self.assert_workflow(*outputs, sample, True)
+        np.testing.assert_equal(result.flatten().data, original_result.data)
+        np.testing.assert_equal(history.flatten().data, original_history.data)
+
     def test_domain_probability_reaches_loss_history_and_fmea(self):
         # Two stops lose 20 and 10. With probability 1/8 per simulation
         # and weights 1/4 and 3/4, the expected loss is 50/32.
@@ -272,25 +291,6 @@ class TestRiskWorkflow(unittest.TestCase):
                 self.assertEqual(weighted[-1], table["expected_cost"][()])
                 self.assertEqual((first.rate, last.rate), (1 / 32, 3 / 32))
                 self.assertEqual(model.m.get_fault("stop").prob, 0.04)
-
-    def test_reordered_nested_outputs_keep_scenario_alignment(self):
-        model, sample = make_workflow()
-        result, history = propagate.fault_sample(model, sample, showprogress=False)
-        original_result, original_history = (
-            copy.deepcopy(result),
-            copy.deepcopy(history),
-        )
-        keys = list(result)
-        result = Result({k: result[k] for k in keys[1::2] + keys[::2]})
-        history = History(dict(reversed(list(history.items()))))
-        for nested in (False, True):
-            with self.subTest(nested=nested):
-                outputs = (
-                    (result.nest(), history.nest()) if nested else (result, history)
-                )
-                self.assert_workflow(*outputs, sample, True)
-        np.testing.assert_equal(result.flatten().data, original_result.data)
-        np.testing.assert_equal(history.flatten().data, original_history.data)
 
     def test_nested_averages_preserve_nominal_reference_options(self):
         model, sample = make_workflow()
