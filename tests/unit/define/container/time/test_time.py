@@ -69,6 +69,32 @@ class TestTime(unittest.TestCase):
                 with self.assertRaisesRegex(Exception, "doesn't line up"):
                     Time(dt=step, global_dt=global_dt)
 
+    def test_interval_history_counts_tracking_steps_instead_of_local_steps(self):
+        class StopOnLocalStep(ExampleFunction):
+            __slots__ = ()
+
+            def reached_limit(self):
+                return self.t.time >= self.p.z
+
+        # Record every second 0.3 step, while executing at 0.1 intervals.
+        for stop, times, states in (
+            (0.5, [0.0], [0]),
+            (0.6, [0.0, 0.6], [0, 6]),
+            (0.7, [0.0, 0.6], [0, 6]),
+            (1.2, [0.0, 0.6, 1.2], [0, 6, 12]),
+        ):
+            with self.subTest(stop=stop):
+                model = StopOnLocalStep(
+                    p={"z": stop},
+                    sp={"dt": 0.3, "end_time": 1.8, "track_times": ("interval", 2),
+                        "end_condition": "reached_limit"},
+                    t={"dt": 0.1},
+                )
+                model(time="end", end_of_simulation=True)
+                self.assertEqual(model.t.time, stop)
+                np.testing.assert_array_equal(model.h["time"], times)
+                np.testing.assert_array_equal(model.h["s.x"], states)
+
     def test_function_simulation_with_decimal_local_step(self):
         for local_dt in (0.1, 0.2, 0.01):
             with self.subTest(local_dt=local_dt):
