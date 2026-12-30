@@ -33,6 +33,25 @@ class StopAtTime(ExampleFunction):
 
 
 class TestIntervalHistory(unittest.TestCase):
+    def test_interval_samples_match_full_history_at_schedule_boundaries(self):
+        for stop in (0, 4, 6):
+            params = {"end_time": 6, "end_condition": "reached_limit"}
+            model = StopAtTime(p={"z": stop}, sp=params)
+            expected, full = nominal(model)
+            for interval in (1, 2, 3, 8):
+                with self.subTest(stop=stop, interval=interval):
+                    sampled = StopAtTime(
+                        p={"z": stop},
+                        sp={**params, "track_times": ("interval", interval)},
+                    )
+                    result, history = nominal(sampled)
+                    self.assertEqual(result, expected)
+                    self.assertEqual(history.keys(), full.keys())
+                    for name, values in full.items():
+                        np.testing.assert_array_equal(
+                            history[name], values[::interval], err_msg=name
+                        )
+
     def test_stop_on_recording_step_keeps_that_sample(self):
         model = StopAtTime(
             p={"z": 2.0},
