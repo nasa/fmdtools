@@ -55,7 +55,9 @@ class SimParam(Parameter, readonly=True):
         Defines what times to include in the history.
         Options are:
         - ('all',)--all times every tracking timestep dt
-        - ('interval', n)--includes every nth timestep dt in the history
+        - ('interval', n)--includes every nth timestep dt in the history.
+          If the model stops between samples, the history ends at the previous
+          sample. The final result still uses the state at the stopping time.
         - ('times', [t1, ... tn])--only includes times defined in the
           vector [t1 ... tn]
     dt : float
@@ -754,8 +756,13 @@ class Simulable(BaseObject):
             obj.inc_sim_time(**kwargs)
 
     def cut_hist(self):
-        """Cut the simulation history to the current time."""
-        self.h.cut(end_ind=self.t.t_ind)
+        """Trim the history through the last recording step reached."""
+        end_ind = self.t.t_ind
+        if self.sp.track_times[0] == 'interval':
+            # check_timestep ensures each tracking step spans whole local steps.
+            steps_per_tick = int(Decimal(str(self.sp.dt)) / Decimal(str(self.t.dt)))
+            end_ind = end_ind // steps_per_tick // self.sp.track_times[1]
+        self.h.cut(end_ind=end_ind)
 
     def __call__(self, time=None, proptype="both", faults=[], disturbances={},
                  inc_at="all", end_of_simulation=False, copy=False):
