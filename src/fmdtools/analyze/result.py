@@ -285,16 +285,11 @@ class Result(UserDict):
 
     def __sub__(self, other):
         """
-        Magic subtraction methods for Results.
+        Subtract matching result or history fields.
 
-        Used to enable uses such as:
-            result1 - result2 = result3, where result3 is the difference between
-            result1 and result2
-
-            If the values are numeric (e.g., 1.5 and 1.0), the value returned will
-            be the numeric difference (e.g., 0.5). Otherwise the value returned
-            is a true/false value corresponding to whether or not they are the same
-            (e.g. "yes", "no" -> False)
+        Integer differences use signed 64-bit values when possible and exact
+        Python integers for larger differences. Boolean fields give integer
+        differences. Other nonnumeric fields indicate inequality.
 
         Parameters
         ----------
@@ -304,7 +299,7 @@ class Result(UserDict):
         Returns
         -------
         ret : Result/History
-            Result with values correspnding to the difference between the two.
+            Differences between corresponding fields.
 
         Examples
         --------
@@ -867,6 +862,15 @@ class Result(UserDict):
         expres : Result/History
             Result/History with values corresponding to the expectation of
             its quantities over the contained scenarios.
+
+        Examples
+        --------
+        Compute signed differences before averaging unsigned counts.
+
+        >>> runs = Result({"nominal.n": np.uint8(0), "a.n": np.uint8(1),
+        ...                "b.n": np.uint8(3)})
+        >>> runs.get_expected(difference_from_nominal=True)["n"]
+        np.float64(-2.0)
         """
         mh = self.flatten().nest(levels=1)
 
