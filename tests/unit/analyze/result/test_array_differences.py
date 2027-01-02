@@ -49,6 +49,28 @@ class TestArrayDifferences(unittest.TestCase):
         for key in expected:
             np.testing.assert_array_equal(actual[key], expected[key])
 
+    def test_unsigned_subtraction_preserves_negative_differences(self):
+        for cls in (Result, History):
+            with self.subTest(cls=cls.__name__):
+                left = cls({"n": np.array([0, 1], dtype=np.uint8), "count": np.uint8(0)})
+                right = cls(
+                    {"n": np.array([1, 3], dtype=np.uint8), "count": np.uint8(255)}
+                )
+
+                delta = left - right
+
+                self.assertIs(type(delta), cls)
+                np.testing.assert_array_equal(delta["n"], [-1, -2])
+                self.assertEqual(delta["count"], -255)
+                np.testing.assert_array_equal(left["n"], [0, 1])
+                np.testing.assert_array_equal(right["n"], [1, 3])
+
+    def test_unsigned_history_subtraction_preserves_missing_samples(self):
+        counts = np.ma.array([0, 7], mask=[False, True], dtype=np.uint64)
+        delta = History({"n": counts}) - History({"n": np.array([1, 2], dtype=np.uint64)})
+        np.testing.assert_array_equal(delta["n"].mask, [False, True])
+        self.assertEqual(delta["n"][0], -1)
+
     def test_numeric_differences_are_filtered_across_all_dimensions(self):
         for cls in (Result, History):
             for shape in ((), (3,), (2, 3), (2, 1, 2)):
