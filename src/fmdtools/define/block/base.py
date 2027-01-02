@@ -59,10 +59,10 @@ class SimParam(Parameter, readonly=True):
         - ('times', [t1, ... tn])--only includes times defined in the
           vector [t1 ... tn]
     dt : float
-        Tracking timestep (interval for logging the simulation). This is different than
-        the execution timestep that lives in Time.dt in that it controls how often
-        the history is recorded instead of how often the simulation executes.
-        Default is 1.0.
+        Tracking timestep. Default is 1.0. The execution timestep (Time.dt)
+        can be shorter. For example, with dt=1.0, Time.dt=0.5 and
+        track_times=('interval', 2), the model runs every half step and
+        records at times 0, 2, 4 and so on.
     units : str
         time-units. default is hours`
     end_condition : str
@@ -146,10 +146,10 @@ class SimParam(Parameter, readonly=True):
 
     def get_hist_ind(self, t_ind, t, local_dt=None):
         """
-        Get the index of the history given the simulation time/index and shift.
+        Return whether to log this simulation step and its history index.
 
-        Returns log as true if the index of the history and simulation line up, otherwise
-        the simulation is not to be logged.
+        With a local timestep, a step must first fall on the tracking grid
+        defined by dt. Interval schedules count steps on that grid.
         Explicit recording times skip unrequested steps and support lists,
         tuples and NumPy arrays. The index is only used when log is true.
 
@@ -159,6 +159,15 @@ class SimParam(Parameter, readonly=True):
         (True, 2)
         >>> SimParam(track_times=('interval', 2)).get_hist_ind(4, 4.0)
         (True, 2)
+        >>> sp = SimParam(end_time=3.5, track_times=('interval', 2))
+        >>> sp.get_histrange()
+        array([0., 2.])
+        >>> sp.get_hist_ind(3, 1.5, local_dt=0.5)[0]
+        False
+        >>> sp.get_hist_ind(4, 2.0, local_dt=0.5)
+        (True, 1)
+        >>> sp.get_hist_ind(7, 3.5, local_dt=0.5)[0]
+        False
         >>> SimParam().get_hist_ind(2, 2.0, 0.1)
         (False, 1)
         >>> SimParam().get_hist_ind(10, 2.0, 0.1)
@@ -174,7 +183,7 @@ class SimParam(Parameter, readonly=True):
         if self.track_times[0] == 'all':
             t_ind_rec = t_ind
         elif self.track_times[0] == 'interval':
-            log = t_ind % self.track_times[1] == 0
+            log = log and t_ind % self.track_times[1] == 0
             t_ind_rec = t_ind//self.track_times[1]
         elif self.track_times[0] == 'times':
             matches = np.flatnonzero(np.asarray(self.track_times[1]) == t)
