@@ -98,7 +98,7 @@ def to_include_keys(to_include):
 
 def _integer_difference(val1, val2, compact=False):
     """Subtract integer values without overflowing their storage dtype."""
-    left, right = np.asarray(val1), np.asarray(val2)
+    left, right = np.asanyarray(val1), np.asanyarray(val2)
     dtype = (
         object
         if max(left.dtype.itemsize, right.dtype.itemsize) >= 8
@@ -106,11 +106,22 @@ def _integer_difference(val1, val2, compact=False):
     )
     delta = np.subtract(left, right, dtype=dtype)
 
-    if compact and np.asarray(delta).dtype == object:
+    if compact and dtype is object:
         limits = np.iinfo(np.int64)
-        if np.all((delta >= limits.min) & (delta <= limits.max)):
-            return np.asarray(delta, dtype=np.int64)[()]
+        values = np.asarray(delta, dtype=object)
+        if np.all((values >= limits.min) & (values <= limits.max)):
+            return np.asanyarray(delta, dtype=np.int64)[()]
     return delta
+
+
+def _numeric_difference(val1, val2):
+    """Widen fixed-width integer differences and preserve other arithmetic."""
+    if type(val1) is int and type(val2) is int:
+        return val1 - val2
+    left, right = np.asanyarray(val1), np.asanyarray(val2)
+    if left.dtype.kind in 'iu' and right.dtype.kind in 'iu':
+        return _integer_difference(left, right, compact=True)
+    return val1 - val2
 
 
 def diff(val1, val2, difftype='bool'):
@@ -140,16 +151,12 @@ def diff(val1, val2, difftype='bool'):
         if difftype == 'bool':
             return val1 != val2
 
-        left, right = np.asarray(val1), np.asarray(val2)
-        integer_values = left.dtype.kind in 'iu' and right.dtype.kind in 'iu'
-
         if difftype == 'diff':
-            if integer_values:
-                return _integer_difference(left, right, compact=True)
-            return val1-val2
+            return _numeric_difference(val1, val2)
 
         if isinstance(difftype, float):
-            if integer_values:
+            left, right = np.asarray(val1), np.asarray(val2)
+            if left.dtype.kind in 'iu' and right.dtype.kind in 'iu':
                 return np.abs(_integer_difference(left, right)) > difftype
             close = np.isclose(
                 left, right, atol=difftype, rtol=0.0, equal_nan=True
