@@ -857,7 +857,7 @@ class Result(UserDict):
             expectation. Other names containing 'nominal' remain included.
             The default is False.
         difference_from_nominal : bool, optional
-            Whether to calculated the difference of the expectation from nominal.
+            Average the nominal value minus each scenario value.
             The default is False.
         **kwargs
             kwargs to round_float
@@ -889,8 +889,12 @@ class Result(UserDict):
         expres = self.__class__()
         for k in nomhist.keys():
             if difference_from_nominal:
-                value = np.average([nomhist[k]-hist[k] for hist in newhists.values()],
-                                    axis=0, weights=weights)
+                differences = [_numeric_difference(nomhist[k], hist[k])
+                               for hist in newhists.values()]
+                value = np.average(differences, axis=0, weights=weights)
+                # Exact differences beyond int64 can leave the mean object-typed.
+                if isinstance(value, np.ndarray) and value.dtype == object:
+                    value = value.astype(float)
             else:
                 value = np.average([hist[k] for hist in newhists.values()],
                                    axis=0, weights=weights)

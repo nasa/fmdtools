@@ -31,6 +31,29 @@ from fmdtools.sim.sample import FaultDomain, FaultSample
 
 
 class TestExactNominalExpectation(unittest.TestCase):
+    def test_unsigned_history_differences_are_signed_before_averaging(self):
+        history = History({
+            "nominal.n": np.array([0, 1], dtype=np.uint8),
+            "a.n": np.array([1, 3], dtype=np.uint8),
+            "b.n": np.array([3, 5], dtype=np.uint8),
+        })
+        for rounding in (False, True):
+            with self.subTest(rounding=rounding):
+                mean = history.get_expected(
+                    difference_from_nominal=True, round_value=rounding
+                )
+                np.testing.assert_array_equal(mean["n"], [-2.0, -3.0])
+        np.testing.assert_array_equal(history.get_expected()["n"], [2.0, 4.0])
+
+    def test_large_unsigned_differences_support_default_rounding(self):
+        maximum = 2**64 - 1
+        history = History({
+            "nominal.n": np.array([0, maximum - 1], dtype=np.uint64),
+            "fault.n": np.array([maximum, maximum], dtype=np.uint64),
+        })
+        mean = history.get_expected(difference_from_nominal=True)
+        np.testing.assert_array_equal(mean["n"], [-float(maximum), -1.0])
+
     def test_similar_names_remain_in_scalar_and_history_expectations(self):
         for name in ("nominal_fault", "non_nominal", "fault_nominal", "nominal1"):
             for cls in (Result, History):
