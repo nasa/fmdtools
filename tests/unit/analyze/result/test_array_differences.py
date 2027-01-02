@@ -71,6 +71,31 @@ class TestArrayDifferences(unittest.TestCase):
         np.testing.assert_array_equal(delta["n"].mask, [False, True])
         self.assertEqual(delta["n"][0], -1)
 
+    def test_mixed_signed_and_unsigned_limits_match_python_integers(self):
+        for signed, unsigned in (
+            (np.int8, np.uint8),
+            (np.int16, np.uint16),
+            (np.int32, np.uint32),
+            (np.int64, np.uint64),
+        ):
+            left = np.array([np.iinfo(signed).min, 0], dtype=signed)[:, None]
+            right = np.array([1, np.iinfo(unsigned).max], dtype=unsigned)
+            expected = left.astype(object) - right.astype(object)
+            for cls in (Result, History):
+                with self.subTest(cls=cls.__name__, signed=signed):
+                    a, b = cls({"n": left}), cls({"n": right})
+                    delta = a.get_different(b)["n"]
+                    self.assertEqual(delta.tolist(), expected.tolist())
+                    self.assertEqual((b - a)["n"].tolist(), (-expected).tolist())
+
+    def test_adjacent_large_counters_keep_unit_differences(self):
+        # A float conversion before subtraction would make these values equal.
+        n = 2**63 + 1
+        left = Result({"n": np.uint64(n)})
+        right = Result({"n": np.uint64(n + 1)})
+        self.assertEqual((left - right)["n"], -1)
+        self.assertEqual((right - left)["n"], 1)
+
     def test_numeric_differences_are_filtered_across_all_dimensions(self):
         for cls in (Result, History):
             for shape in ((), (3,), (2, 3), (2, 1, 2)):
