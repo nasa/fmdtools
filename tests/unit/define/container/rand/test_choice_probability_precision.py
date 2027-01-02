@@ -72,6 +72,18 @@ class TestChoiceProbabilityPrecision(unittest.TestCase):
                             actual, expected, rtol=2e-14, atol=0.0
                         )
 
+    def test_float32_weights_preserve_small_joint_mass_with_replacement(self):
+        draws = np.zeros(160, dtype=int)
+        weights = np.array([0.5, 0.5], dtype=np.float32)
+        actual = get_prob_for_rand(draws, "choice", [0, 1], draws.size, True, weights)
+        self.assertEqual(actual, 2.0**-160)
+
+    def test_float32_duplicate_weights_are_summed_in_double_precision(self):
+        small = 2.0**-26
+        weights = np.array([0.5, small, 0.25 - small, 0.25], dtype=np.float32)
+        actual = get_prob_for_rand([0], "choice", [0, 0, 1, 2], 1, True, weights)
+        self.assertEqual(actual, 0.5 + small)
+
     def test_rare_weighted_and_repeated_labels_keep_their_mass(self):
         for rare in (1e-7, 1e-9, 1e-20, 1e-100):
             options = np.array(["rare", "rare", "common"])

@@ -428,7 +428,7 @@ def calc_prob_for_choice(x, options=[], size=1, replace=True, p=None):
         matches = np.flatnonzero(options == draw)
         if replace:
             # Repeated option values contribute all of their probability mass.
-            mass *= np.sum(probabilities[matches])
+            mass *= np.sum(probabilities[matches], dtype=np.float64)
         else:
             available = matches[remaining[matches]]
             if not available.size:
