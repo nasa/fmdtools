@@ -22,6 +22,7 @@ import unittest
 import numpy as np
 
 from fmdtools.analyze.common import diff
+from fmdtools.analyze.history import History
 from fmdtools.define.block.function import Function
 from fmdtools.define.container.state import State
 from fmdtools.sim.propagate import Simulation
@@ -166,6 +167,25 @@ class TestIntegerHistoryDifferences(unittest.TestCase):
         )
         with self.assertRaisesRegex(Exception, "Unable to diff"):
             diff(np.ones(2, dtype=np.uint8), np.ones(3, dtype=np.uint8), "diff")
+
+    def test_unsigned_simulation_differences_agree_through_classification(self):
+        nominal_result, nominal = Simulation(mdl=CountFunction(sp={"end_time": 3.0}))()
+        other_result, other = Simulation(
+            mdl=CountFunction(
+                sp={"end_time": 3.0}, s={"count": np.array([255, 0], dtype=np.uint8)}
+            )
+        )()
+        # Both runs swap their counters at each step, starting in opposite orders.
+        expected = np.array([[-255, 255], [255, -255]] * 2)
+        self.assertEqual(nominal["s.count"].dtype, np.uint8)
+        np.testing.assert_array_equal((nominal - other)["s.count"], expected)
+        np.testing.assert_array_equal(
+            (nominal_result - other_result)["tend.classify.count"], expected[-1]
+        )
+
+        runs = History({"nominal": nominal, "other": other})
+        mean = runs.get_expected(difference_from_nominal=True)
+        np.testing.assert_array_equal(mean["s.count"], expected)
 
     def test_real_simulation_histories_do_not_hide_large_integer_deviations(self):
         _, nominal = Simulation(mdl=CountFunction(sp={"end_time": 3.0}))()
