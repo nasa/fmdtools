@@ -89,6 +89,31 @@ class TestResultExpected(unittest.TestCase):
                             )
                         self.assertEqual(list(result), original_keys)
 
+    def test_unsigned_differences_use_named_rates_before_normalization(self):
+        sample = OrderedSample(("b", "a"))
+        rates = {scenario.name: scenario.rate for scenario in sample.scenarios()}
+        history = History({
+            "nominal.loss": np.array([2, 10], dtype=np.uint8),
+            "a.loss": np.array([1, 14], dtype=np.uint8),
+            "b.loss": np.array([5, 8], dtype=np.uint8),
+        })
+
+        # Nominal minus scenario gives [1, -4] and [-3, 2] with rates 1 and 3.
+        deltas = History()
+        for name in ("a", "b"):
+            delta = history.get("nominal") - history.get(name)
+            deltas[name + ".loss"] = delta["loss"]
+        total = deltas.get_metric("loss", "expected", rates=rates, axis=0)
+        np.testing.assert_array_equal(total, [-8, 2])
+
+        for include, divisor in ((False, 4), (True, 5)):
+            with self.subTest(with_nominal=include):
+                mean = history.get_expected(
+                    sample, with_nominal=include, difference_from_nominal=True,
+                    round_value=False,
+                )
+                np.testing.assert_allclose(mean["loss"], [-8 / divisor, 2 / divisor])
+
     def test_reversed_sample_order_keeps_named_rates(self):
         for result_type in (Result, History):
             for with_nominal in (False, True):

@@ -44,6 +44,7 @@ from fmdtools.define.base import t_key, nest_dict, is_numeric, is_bool, is_iter
 from fmdtools.define.base import round_float
 from fmdtools.analyze.common import to_include_keys, create_indiv_filename
 from fmdtools.analyze.common import calc_metric, calc_metric_ci, join_key
+from fmdtools.analyze.common import _numeric_difference
 from fmdtools.analyze.common import get_sub_include, unpack_plot_values
 from fmdtools.analyze.common import multiplot_legend_title, multiplot_helper
 from fmdtools.analyze.common import set_empty_multiplots
@@ -315,12 +316,14 @@ class Result(UserDict):
         array([2, 0])
         """
         ret = self.__class__()
-        # creates a dict where the values are the mathematical difference if the
-        # values are
-        ret.data = {k: np.subtract(self[k], other[k], dtype=np.int32)
-                    if is_bool(self[k])
-                    else self[k]-other[k] if is_numeric(self[k])
-                    else self[k] != other[k] for k in self.keys()}
+        for key, left in self.items():
+            right = other[key]
+            if is_bool(left):
+                ret[key] = np.subtract(left, right, dtype=np.int32)
+            elif is_numeric(left):
+                ret[key] = _numeric_difference(left, right)
+            else:
+                ret[key] = left != right
         return ret
 
     def get_different(self, other):
@@ -854,7 +857,7 @@ class Result(UserDict):
             expectation. Other names containing 'nominal' remain included.
             The default is False.
         difference_from_nominal : bool, optional
-            Whether to calculated the difference of the expectation from nominal.
+            Average the nominal value minus each scenario value.
             The default is False.
         **kwargs
             kwargs to round_float
@@ -886,8 +889,12 @@ class Result(UserDict):
         expres = self.__class__()
         for k in nomhist.keys():
             if difference_from_nominal:
-                value = np.average([nomhist[k]-hist[k] for hist in newhists.values()],
-                                    axis=0, weights=weights)
+                differences = [_numeric_difference(nomhist[k], hist[k])
+                               for hist in newhists.values()]
+                value = np.average(differences, axis=0, weights=weights)
+                # Exact differences beyond int64 can leave the mean object-typed.
+                if isinstance(value, np.ndarray) and value.dtype == object:
+                    value = value.astype(float)
             else:
                 value = np.average([hist[k] for hist in newhists.values()],
                                    axis=0, weights=weights)
