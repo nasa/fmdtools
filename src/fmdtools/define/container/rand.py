@@ -557,10 +557,32 @@ def get_permuted_pfunc(options=None, axis=None, out=None):
 
 def as_prob(pd):
     """Return array output of probabilities as single joint probability."""
-    if is_iter(pd):
-        return np.prod(pd)
-    else:
+    if not is_iter(pd):
         return pd
+    factors = np.asarray(pd)
+    if factors.size <= 2 or factors.dtype.kind != "f":
+        return np.prod(pd)
+
+    # Factor out powers of two before multiplying. Each nonzero finite
+    # mantissa is in [0.5, 1) in magnitude, so even the smallest product
+    # in a block stays normal. Restore the scale only for the final result.
+    info = np.finfo(factors.dtype)
+    block = -info.minexp
+    factors = factors.ravel()
+    exponent = 0
+    while True:
+        mantissas, powers = np.frexp(factors)
+        exponent += powers.sum(dtype=np.int64)
+        if factors.size <= block:
+            product = np.prod(mantissas)
+            # Some ldexp implementations signal underflow even for exact
+            # subnormals. Let multiplication perform the last downscale.
+            if exponent < 0:
+                scaled = np.ldexp(product, exponent + block)
+                return scaled * info.tiny
+            return np.ldexp(product, exponent)
+        starts = np.arange(0, factors.size, block)
+        factors = np.multiply.reduceat(mantissas, starts)
 
 
 def get_scipy_pdf(randname, *args, **kwargs):

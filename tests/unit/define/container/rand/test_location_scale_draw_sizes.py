@@ -26,6 +26,7 @@ from scipy import stats
 from fmdtools.define.block.function import Function
 from fmdtools.define.container.rand import (
     ExampleRand,
+    as_prob,
     Rand,
     get_pfunc_for_dist,
     get_prob_for_rand,
@@ -87,6 +88,25 @@ class NoiseFunction(Function):
 
 
 class TestLocationScaleDrawSizes(unittest.TestCase):
+    def test_joint_normal_density_with_mixed_scales(self):
+        scales = np.tile([0.01, 100.0], 200)
+        expected = (2 * np.pi) ** -200  # Each pair of scales multiplies to one.
+        for order in (scales, np.sort(scales), np.sort(scales)[::-1]):
+            with self.subTest(first_two=order[:2]), np.errstate(
+                over="raise", under="raise"
+            ):
+                density = get_prob_for_rand(np.zeros_like(order), "normal", 0, order)
+                np.testing.assert_allclose(density, expected, rtol=1e-12, atol=0)
+
+    def test_joint_density_across_many_blocks(self):
+        # All factors are exact powers of two, even after regrouping.
+        factors = np.repeat([2.0**900, 2.0**-900], 2048)
+        with np.errstate(over="raise", under="raise"):
+            self.assertEqual(as_prob(factors), 1.0)
+            self.assertEqual(as_prob(factors[::-1]), 1.0)
+            tiny = as_prob([2.0**-1000, 2.0**-1000, 2.0**926])
+            self.assertEqual(tiny, np.finfo(float).smallest_subnormal)
+
     def test_optional_sizes_preserve_the_density_of_every_supplied_value(self):
         for method in DISTRIBUTIONS:
             for size in (None, (), 1, 4, (2, 3), (2, 1, 3), 0, (2, 0)):
